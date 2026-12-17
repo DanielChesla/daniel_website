@@ -118,14 +118,24 @@ test.describe("Atlantic Crossing", () => {
     await page.locator("body").click({ position: { x: 5, y: 5 } });
     await page.keyboard.press("Space");
     await expect(t("ac-day-span-1")).toHaveText("1");
-    await expect(t("ac-entry-h2-1")).toContainText("day 1");
-    await expect(t("ac-entry-div-1")).not.toBeEmpty();
-    await t("ac-entry-close-button-1").click();
-    await expect(t("ac-entry-div-1")).toHaveCount(0);
-    await expect(t("ac-day-span-1")).toHaveText("1");
+    await expect(t("ac-modal-div-1")).toBeVisible(); // the day's log entry, or a decision if the day brought one
+
+    // put away whatever the day brought (a decision or a port may come on any day) without sailing on
+    const clearDeck = async () => {
+      for (let i = 0; i < 12; i++) {
+        if (await t("ac-entry-close-button-1").count()) { await t("ac-entry-close-button-1").click(); continue; }
+        if (await t("ac-entry-next-button-1").count()) { await t("ac-entry-next-button-1").click(); continue; } // "Continue": something follows
+        if (await t("ac-decision-h2-1").count()) { await t("ac-choice-1-button-1").click(); continue; }
+        if (await t("ac-stop-h2-1").count()) { await t("ac-leave-port-button-1").click(); continue; }
+        break;
+      }
+    };
+    await clearDeck();
+    await expect(t("ac-modal-div-1")).toHaveCount(0);
+    const day = +(await t("ac-day-span-1").innerText());
     await t("ac-next-day-button-1").click();
-    await expect(t("ac-day-span-1")).toHaveText("2");
-    await expect(t("ac-entry-h2-1")).toContainText("day 2");
+    await expect(t("ac-day-span-1")).toHaveText(String(day + 1));
+    await expect(t("ac-modal-div-1")).toBeVisible();
 
     let decisions = 0, stops = 0, entries = 0;
     for (let i = 0; i < 3000; i++) {

@@ -94,6 +94,11 @@ test.describe("Atlantic Crossing", () => {
     await expect(t("ac-voyage-main-1")).toBeVisible();
     await expect(t("ac-day-span-1")).toHaveText("0");
     await expect(t("ac-log-ol-1")).toContainText("Weighed anchor");
+    // the opening log entry is shown as a pop-up; Esc puts it away without sailing
+    await expect(t("ac-entry-div-1")).toContainText("Weighed anchor");
+    await page.keyboard.press("Escape");
+    await expect(t("ac-entry-div-1")).toHaveCount(0);
+    await expect(t("ac-day-span-1")).toHaveText("0");
     const embarked = +(await t("ac-passengers-span-1").innerText());
     expect(embarked).toBeGreaterThanOrEqual(20);
 
@@ -106,16 +111,23 @@ test.describe("Atlantic Crossing", () => {
     await t("ac-tab-ship-button-1").click();
     await expect(page.locator(".tabpane")).toContainText("Hull");
 
-    // quickest pace, then make sail with the space bar
-    await t("ac-speed-button-1").click();
-    await expect(t("ac-speed-button-1")).toContainText("Fast");
+    // the space bar sails a day and shows that day's log entry; pressing it again sails the next
     await page.locator("body").click({ position: { x: 5, y: 5 } });
     await page.keyboard.press("Space");
-    await expect(t("ac-pause-button-1")).toContainText("Heave to");
+    await expect(t("ac-day-span-1")).toHaveText("1");
+    await expect(t("ac-entry-h2-1")).toContainText("day 1");
+    await expect(t("ac-entry-div-1")).not.toBeEmpty();
+    await t("ac-entry-close-button-1").click();
+    await expect(t("ac-entry-div-1")).toHaveCount(0);
+    await expect(t("ac-day-span-1")).toHaveText("1");
+    await t("ac-next-day-button-1").click();
+    await expect(t("ac-day-span-1")).toHaveText("2");
+    await expect(t("ac-entry-h2-1")).toContainText("day 2");
 
-    let decisions = 0, stops = 0;
+    let decisions = 0, stops = 0, entries = 0;
     for (let i = 0; i < 3000; i++) {
       if (await t("ac-end-main-1").count()) break;
+      if (await t("ac-entry-h2-1").count()) { entries++; await page.keyboard.press("Space"); continue; }
       if (await t("ac-decision-h2-1").count()) {
         decisions++;
         const title = await t("ac-decision-h2-1").innerText();
@@ -125,7 +137,7 @@ test.describe("Atlantic Crossing", () => {
         continue;
       }
       if (await t("ac-stop-h2-1").count()) { stops++; await t("ac-leave-port-button-1").click(); continue; }
-      await page.waitForTimeout(150);
+      await page.keyboard.press("Space");
     }
 
     await expect(t("ac-end-main-1")).toBeVisible();
@@ -133,6 +145,7 @@ test.describe("Atlantic Crossing", () => {
     expect(+(await t("ac-score-td-1").innerText())).toBeGreaterThanOrEqual(0);
     await expect(t("ac-full-log-ol-1")).toContainText("Weighed anchor");
     expect(decisions).toBeGreaterThan(0);
+    expect(entries).toBeGreaterThan(20);
     expect(errors).toEqual([]);
 
     // the finished voyage is on the roll, and a new one can be begun

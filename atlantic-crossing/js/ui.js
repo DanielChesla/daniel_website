@@ -11,9 +11,8 @@
   const store = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* private mode: play on without saving */ } };
 
   let G = null;
-  const prefs = Object.assign({ sound: false, speed: 1 }, load(PREFS) || {});
-  const ui = { screen: "title", tab: "company", paused: true, timer: null, modal: null, note: "", advice: null, fish: null };
-  const SPEEDS = [[1100, "Slow"], [550, "Steady"], [200, "Fast"]];
+  const prefs = Object.assign({ sound: false }, load(PREFS) || {});
+  const ui = { screen: "title", tab: "company", entries: null, modal: null, note: "", advice: null, fish: null };
   const STEPS = ["Yourself", "The voyage", "The ship", "The company", "Money", "The chandler", "Muster"];
   const save = () => { if (G) store(SAVE, G); };
 
@@ -89,7 +88,7 @@
       <li><strong>Money.</strong> Passage money, a loan and freight carried for merchants all pay for stores. The loan comes back out of your score, with a quarter added.</li>
       <li><strong>Stores.</strong> Food of several kinds keeps people healthier than biscuit alone. Fresh food spoils in weeks, water goes foul, beer lasts. Ask the master what he would carry; he is usually about right.</li></ul>
       <h3>At sea</h3>
-      <ul><li>Days pass on their own. <kbd>Space</kbd> pauses. Number keys choose; <kbd>Enter</kbd> takes the marked choice.</li>
+      <ul><li>Each day's entry in the log is shown as it is written. <kbd>Space</kbd> puts it away and sails the next day; <kbd>Esc</kbd> puts it away and keeps the deck, so you can change sail or allowance first. Number keys choose; <kbd>Enter</kbd> takes the marked choice.</li>
       <li><strong>Sail:</strong> easy sail is slow and safe; pressing on is fast and breaks things in heavy weather.</li>
       <li><strong>Allowance:</strong> cutting it stretches the stores and costs health and temper.</li>
       <li><strong>Fishing:</strong> with lines aboard, on calm or light days you may fish. Press <kbd>Space</kbd> or click as a fish takes the hook.</li>
@@ -263,7 +262,7 @@
     const seg = (label, opts, cur, act) => `<div class="seg" role="group" aria-label="${label}"><span class="lbl">${label}</span>${opts.map((o) => `<button type="button" class="btn sm ${cur === o[0] ? "on" : ""}" data-act="${act}" data-arg="${o[0]}" data-f="${act}-${o[0]}" aria-pressed="${cur === o[0]}" title="${o[2]}" data-testid="ac-${act}-${o[0]}-button-1">${o[1]}</button>`).join("")}</div>`;
     return `<main class="voyage" data-testid="ac-voyage-main-1">
       <header class="bar"><div><strong>The <em>${esc(s.shipName)}</em></strong> · <span data-testid="ac-date-span-1">${E.dateText(s)}</span> · day <span data-testid="ac-day-span-1">${s.day}</span> · in ${c.reg.name}</div>
-        <div class="row">${btn(ui.paused ? "Make sail <kbd>Space</kbd>" : "Heave to <kbd>Space</kbd>", "pause", null, { id: "pause", cls: "primary" })}${btn("Pace: " + SPEEDS[prefs.speed][1], "speed", null, { id: "speed" })}${btn(prefs.sound ? "Sound on" : "Sound off", "sound", null, { id: "sound" })}${btn("Leave", "quit", null, { id: "leave" })}</div></header>
+        <div class="row">${btn("Sail on <kbd>Space</kbd>", "nextday", null, { id: "next-day", cls: "primary" })}${btn(prefs.sound ? "Sound on" : "Sound off", "sound", null, { id: "sound" })}${btn("Leave", "quit", null, { id: "leave" })}</div></header>
       <div class="chartwrap">${chartFor(s)}</div>
       <dl class="strip">
         <div><dt>Weather</dt><dd>${D.WIND_NAMES[s.wx.str]}${s.wx.str ? ", " + s.wx.dir : ""}${s.wx.rain ? ", rain" : ""} · ${tempWord(s.wx.temp)}</dd></div>
@@ -295,12 +294,22 @@
     if (ui.modal === "confirmNew") inner = `<h2>Begin a new voyage?</h2><p>The voyage in progress will be given up and cannot be recovered.</p><div class="choices">${btn("Begin anew", "newyes", null, { key: true })}${btn("Keep the voyage I have", "closemodal", null, { key: true, def: true })}</div>`;
     else if (ui.modal === "confirmBack") inner = `<div class="art">${ART.vignette("port")}</div><h2>Put back for England?</h2><p>The master can have her home in about ${Math.max(2, Math.ceil(s.run / 85))} days. She will be repaired and you may buy stores, but the season will be later, some passengers will go ashore for good, and you may do this only once.</p><div class="choices">${btn("Put the ship about", "backyes", null, { key: true })}${btn("Hold the course", "closemodal", null, { key: true, def: true })}</div>`;
     else if (ui.modal === "fish") inner = fishHtml();
+    else if (ui.entries && ui.screen === "voyage") inner = entryHtml(s);
     else if (s && s.pending) {
       const p = s.pending;
       inner = `<div class="art">${ART.vignette(p.art)}</div><h2 data-testid="ac-decision-h2-1">${esc(p.title)}</h2><p>${esc(p.text)}</p><div class="choices">${p.choices.map((c, i) => btn(esc(c), "choose", i, { key: true, id: "choice-" + (i + 1) })).join("")}</div>`;
     } else if (s && s.stop && s.phase === "voyage") inner = stopHtml(s);
     if (!inner) return "";
-    return `<div class="veil"><div class="modal ${s && s.stop && !s.pending && !ui.modal ? "wide" : ""}" role="dialog" aria-modal="true" data-testid="ac-modal-div-1">${inner}</div></div>`;
+    return `<div class="veil"><div class="modal ${s && s.stop && !s.pending && !ui.modal && !ui.entries ? "wide" : ""}" role="dialog" aria-modal="true" data-testid="ac-modal-div-1">${inner}</div></div>`;
+  };
+  // The day's log entries, shown one day at a time. Space puts them away and sails the next day.
+  const entryHtml = (s) => {
+    const es = ui.entries, has = (k) => es.some((l) => l.k === k);
+    const art = has("death") ? "burial" : s.end ? (s.end.kind === "arrived" ? "landfall" : "storm") : has("port") || s.stop ? "port" : s.wx.str >= 4 ? "storm" : s.wx.str === 0 ? "calm" : "sail";
+    const waits = s.end || s.pending || s.stop; // something else follows before another day can pass
+    return `<div class="art">${ART.vignette(art)}</div><p class="over">The log of the <em>${esc(s.shipName)}</em></p><h2 class="entryhead" data-testid="ac-entry-h2-1">${es[0].date} 1620${es[0].day ? " · day " + es[0].day : ""}</h2>
+      <div class="entries" data-testid="ac-entry-div-1" aria-live="polite">${es.map((l) => `<p class="k-${l.k}">${esc(l.t)}</p>`).join("")}</div>
+      <div class="choices rowwrap">${btn((waits ? "Continue" : "Next day") + " <kbd>Space</kbd>", "nextday", null, { id: "entry-next", cls: "primary", def: true })}${waits ? "" : btn("Stay on deck <kbd>Esc</kbd>", "closeentry", null, { id: "entry-close" })}</div>`;
   };
   const stopHtml = (s) => {
     const def = E.stopDef(s), sick = s.groups.reduce((a, g) => a + E.sickTotal(g), 0);
@@ -433,7 +442,7 @@
     let caret = null;
     try { if (act && act.type === "text") caret = act.selectionStart; } catch (e) { /* not a text field */ }
     keyN = 0;
-    if (G && G.end && ui.screen === "voyage") { ui.screen = "end"; recordScore(); }
+    if (G && G.end && ui.screen === "voyage" && !ui.entries) { ui.screen = "end"; recordScore(); }
     const html = ui.screen === "title" ? titleScreen() : ui.screen === "page" ? pageScreen() : ui.screen === "setup" ? setupScreen() : ui.screen === "end" ? endScreen() : voyageScreen();
     app.innerHTML = html + (ui.screen === "voyage" || ui.modal ? modalHtml() : "");
     document.body.dataset.screen = ui.screen;
@@ -444,8 +453,7 @@
   };
 
   // ---------- the clock ----------
-  const blocked = () => !G || G.phase !== "voyage" || G.pending || G.stop || G.end || ui.modal || ui.screen !== "voyage";
-  const schedule = () => { clearTimeout(ui.timer); if (!ui.paused && !blocked()) ui.timer = setTimeout(tick, SPEEDS[prefs.speed][0]); };
+  const blocked = () => !G || G.phase !== "voyage" || G.pending || G.stop || G.end || ui.modal || ui.entries || ui.screen !== "voyage";
   const cue = (entries) => {
     if (G.end) return sound(G.end.kind === "arrived" ? "tune" : "knell");
     if (entries.some((l) => l.k === "death")) return sound("knell");
@@ -453,20 +461,14 @@
     if (G.wx.str >= 4) return sound("wind");
     if (entries.some((l) => l.k === "bad")) return sound("creak");
   };
-  const tick = () => {
-    if (ui.paused || blocked()) return;
-    const added = E.advanceDay(G);
-    save(); cue(added); render(); schedule();
-  };
-  const after = (entries) => { ui.note = ""; save(); if (entries) cue(entries); render(); schedule(); };
 
   // ---------- actions ----------
   const ACT = {
-    title: () => { ui.screen = "title"; ui.modal = null; ui.paused = true; },
+    title: () => { ui.screen = "title"; ui.modal = null; ui.entries = null; },
     page: (a) => { ui.screen = "page"; ui.page = a; },
     new: () => { const sv = load(SAVE); if (sv && sv.phase !== "ended") ui.modal = "confirmNew"; else ACT.newyes(); },
-    newyes: () => { G = E.newGame(); ui.screen = "setup"; ui.modal = null; ui.advice = null; ui.note = ""; ui.paused = true; save(); },
-    continue: () => { G = load(SAVE); if (!G) return ACT.newyes(); ui.modal = null; ui.paused = true; ui.screen = G.phase === "setup" ? "setup" : G.phase === "ended" ? "end" : "voyage"; },
+    newyes: () => { G = E.newGame(); ui.screen = "setup"; ui.modal = null; ui.advice = null; ui.note = ""; ui.entries = null; save(); },
+    continue: () => { G = load(SAVE); if (!G) return ACT.newyes(); ui.modal = null; ui.entries = null; ui.screen = G.phase === "setup" ? "setup" : G.phase === "ended" ? "end" : "voyage"; },
     closemodal: () => { ui.modal = null; },
     back: () => { G.step = Math.max(0, G.step - 1); ui.note = ""; },
     next: () => { G.step = Math.min(STEPS.length - 1, G.step + 1); ui.note = ""; window.scrollTo(0, 0); },
@@ -481,14 +483,14 @@
     qty: (a) => { const [id, d] = a.split(":"); E.setBuy(G, id, (G.buy[id] || 0) + +d); },
     advise: () => { ui.advice = E.advice(G); },
     takeadvice: () => { const adv = E.advice(G); ui.advice = adv; Object.keys(adv.items).forEach((id) => E.setBuy(G, id, adv.items[id])); },
-    sail: () => { if (E.sailProblems(G).length) return; E.startVoyage(G); ui.screen = "voyage"; ui.paused = true; ui.tab = "company"; window.scrollTo(0, 0); sound("bell"); },
-    pause: () => { ui.paused = !ui.paused; },
-    speed: () => { prefs.speed = (prefs.speed + 1) % SPEEDS.length; store(PREFS, prefs); },
+    sail: () => { if (E.sailProblems(G).length) return; E.startVoyage(G); ui.screen = "voyage"; ui.tab = "company"; window.scrollTo(0, 0); sound("bell"); },
+    nextday: () => { ui.entries = null; if (!blocked()) E.advanceDay(G); },
+    closeentry: () => { ui.entries = null; },
     sound: () => { prefs.sound = !prefs.sound; store(PREFS, prefs); if (prefs.sound) sound("bell"); },
-    quit: () => { ui.paused = true; ui.screen = "title"; },
+    quit: () => { ui.entries = null; ui.screen = "title"; },
     tab: (a) => { ui.tab = a; },
     setsail: (a) => { E.setSail(G, a); }, rations: (a) => { E.setRations(G, a); },
-    choose: (a) => { const added = E.resolve(G, +a); after(added); return true; },
+    choose: (a) => { ui.note = ""; E.resolve(G, +a); },
     fish: () => { if (E.canFish(G)) { startFishing(); return true; } },
     strike: () => { strike(); return true; },
     fishskip: () => { ui.modal = null; ui.fish = null; E.applyCatch(G, -1); },
@@ -500,7 +502,14 @@
     sland: () => { E.stopLandSick(G); }, sleave: () => { E.leaveStop(G); },
     card: () => { saveCard(); return true; },
   };
-  const run = (act, arg) => { if (!ACT[act]) return; const handled = ACT[act](arg); if (!handled) { save(); render(); schedule(); } };
+  const run = (act, arg) => {
+    if (!ACT[act]) return;
+    const game = G, n0 = G && G.log ? G.log.length : 0;
+    const handled = ACT[act](arg);
+    // whatever the action wrote in the log is shown as a pop-up
+    if (G && G === game && G.log && G.log.length > n0 && ui.screen === "voyage") { ui.entries = G.log.slice(n0); cue(ui.entries); }
+    if (!handled) { save(); render(); }
+  };
 
   app.addEventListener("click", (e) => {
     const cv = e.target.closest("#fishc"); if (cv) { strike(); return; }
@@ -527,7 +536,7 @@
     if (e.key === " " || e.code === "Space") {
       if (typing) return;
       if (ui.modal === "fish" && ui.fish && !ui.fish.done) { e.preventDefault(); strike(); return; }
-      if (ui.screen === "voyage" && !app.querySelector(".veil")) { e.preventDefault(); run("pause"); }
+      if (ui.screen === "voyage" && !ui.modal && (ui.entries || !app.querySelector(".veil"))) { e.preventDefault(); if (!e.repeat) run("nextday"); }
       return;
     }
     if (e.key === "Enter") {
@@ -537,12 +546,12 @@
       return;
     }
     if (e.key === "Escape" && (ui.modal === "confirmNew" || ui.modal === "confirmBack")) { run("closemodal"); return; }
+    if (e.key === "Escape" && ui.entries && !ui.modal && G && !G.end && !G.pending && !G.stop) { run("closeentry"); return; }
     if (!typing && /^[1-9]$/.test(e.key)) { const b = layer.querySelector(`[data-key="${e.key}"]:not([disabled])`); if (b) { e.preventDefault(); b.click(); } }
   });
   document.addEventListener("keyup", (e) => { // a focused button would otherwise fire on Space as well
     if ((e.key === " " || e.code === "Space") && (ui.screen === "voyage" || ui.modal === "fish") && !(e.target.matches && e.target.matches("input"))) e.preventDefault();
   });
-  document.addEventListener("visibilitychange", () => { if (document.hidden) clearTimeout(ui.timer); else schedule(); });
 
   AC.debug = { state: () => G, ui };
   const ready = document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve();

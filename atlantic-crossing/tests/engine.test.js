@@ -472,6 +472,62 @@ test("quick start gives a random fitting-out that is always ready to sail", () =
   assert.ok(share / arrived > 0.7, "mean share landed alive " + (share / arrived).toFixed(3));
 });
 
+test("there are a great many decisions, and the lesser ones never come two days running", () => {
+  const asks = E.events.filter((e) => e.ask), lesser = E.events.filter((e) => e.opt);
+  assert.ok(asks.length >= 50, "at least fifty decisions, got " + asks.length);
+  assert.ok(lesser.length >= 30 && lesser.every((e) => e.ask && e.when));
+  assert.equal(new Set(E.events.map((e) => e.id)).size, E.events.length, "every event has its own name");
+  let total = 0, kinds = new Set();
+  for (let seed = 1; seed <= 30; seed++) {
+    const s = afloat(seed * 17);
+    let n = 0, lastLesser = -9;
+    while (!s.end && n++ < 600) {
+      if (s.pending) {
+        const p = s.pending, ev = E.events.find((e) => e.id === p.id);
+        kinds.add(p.id);
+        assert.ok(/^[A-Z]/.test(p.choices[0]) && p.choices.every((c) => !/^(A|An|The|It|Each) /.test(c)), p.id + " choices read as things to do: " + p.choices.join(" | "));
+        if (ev.opt) { assert.ok(s.day - lastLesser >= 2, p.id + " came the day after another lesser decision"); lastLesser = s.day; }
+        E.resolve(s, /Offer$/.test(p.id) && p.id !== "stopOffer" ? 1 : (seed + n) % p.choices.length);
+      } else if (s.stop) E.leaveStop(s);
+      else E.advanceDay(s);
+    }
+    assert.ok(s.end, "the voyage ends, seed " + seed);
+    total += s.stats.decisions || 0;
+  }
+  assert.ok(total / 30 >= 14 && total / 30 <= 32, "about a score of decisions in a voyage, got " + (total / 30).toFixed(1));
+  assert.ok(kinds.size >= 35, "a wide variety turns up, got " + kinds.size);
+});
+
+test("a stowaway is heard of again, and a ship in company keeps rovers off", () => {
+  for (let i = 0; i < 3; i++) {
+    const s = afloat(77 + i);
+    s.day = 3;
+    assert.ok(E.ask(s, "stowaway"));
+    const people = E.people(s);
+    E.resolve(s, i);
+    assert.equal(E.people(s), people + 1, "the boy is one more aboard");
+    const after = E.events.find((e) => e.id === "stowawayAfter");
+    assert.equal(after.when(s, E.ctx(s)), 0, "not yet");
+    s.day = 13;
+    assert.equal(after.when(s, E.ctx(s)), 1);
+    after.news(s, E.ctx(s));
+    assert.match(s.log[s.log.length - 1].t, /stowaway/);
+    assert.equal(after.when(s, E.ctx(s)), 0, "only once");
+  }
+  const s = afloat(90);
+  s.day = 10;
+  const hostile = E.events.find((e) => e.id === "hostile"), c = E.ctx(s), alone = hostile.when(s, c);
+  assert.ok(alone > 0);
+  assert.ok(E.ask(s, "consort"));
+  E.resolve(s, 0);
+  assert.ok(hostile.when(s, c) < alone * 0.5, "fewer rovers trouble two ships");
+  s.day = s.flags.consort;
+  const part = E.events.find((e) => e.id === "consortPart");
+  assert.equal(part.when(s, E.ctx(s)), 1);
+  part.news(s, E.ctx(s));
+  assert.equal(hostile.when(s, c), alone);
+});
+
 test("a voyage that does not arrive scores nothing for survivors", () => {
   const s = afloat(32);
   E.finish(s, "foundered", "She went down.");

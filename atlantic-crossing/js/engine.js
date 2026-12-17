@@ -705,12 +705,14 @@
     const ev = findEvent(id);
     const q = ev.ask(s, E.ctx(s), extra);
     if (!q) return false;
+    s.lastAsk = s.day;
     s.pending = { id, title: q.title, art: q.art || "", text: q.text, choices: q.choices, data: q.data || {} };
     return true;
   };
   const randomEvent = (s, c) => {
     for (const ev of shuffle(E.events)) {
       if (!ev.when || (s.cd[ev.id] || 0) > s.day) continue;
+      if (ev.opt && s.lastAsk != null && s.day - s.lastAsk < 2) continue; // lesser decisions never come two days running
       const p = ev.when(s, c);
       if (!(p > 0) || !chance(p)) continue;
       s.cd[ev.id] = s.day + (ev.cd || 6);

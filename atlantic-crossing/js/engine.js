@@ -260,6 +260,41 @@
     return out;
   };
 
+  // ---------- quick start ----------
+  // A whole fitting-out chosen at random but sensibly: ready to sail, and every choice can still be changed.
+  const quickTry = (plain) => {
+    const s = E.newGame();
+    s.leader.name = firstName(false) + " " + pick(D.NAMES.sur);
+    s.leader.bg = plain ? "merchant" : pick(D.BACKGROUNDS).id;
+    s.port = plain ? "southampton" : pick(D.PORTS).id;
+    s.dest = plain ? "capecod" : pick(D.DESTS).id;
+    s.route = plain ? "north" : pick(["north", "south"]);
+    s.month = ri(2, 5); // March to June: the sailing season
+    E.charter(s, plain ? "merchantman" : pick(D.SHIPS).id);
+    E.makeDock(s); E.makeCargo(s);
+    const ship = E.ship(s);
+    shuffle(s.dock.groups).forEach((g) => { if (E.setupPassengers(s) + g.size <= ship.berths) E.acceptGroup(s, g.id); });
+    const stock = () => { const adv = E.advice(s); Object.keys(adv.items).forEach((id) => E.setBuy(s, id, adv.items[id])); };
+    stock();
+    const fits = () => E.holdUsed(s) <= ship.hold && E.setupPassengers(s) <= E.capacity(s);
+    const bg = byId(D.BACKGROUNDS, s.leader.bg);
+    const afford = () => { if (E.ledger(s).balance < 0) E.setLoan(s, Math.min(bg.loanMax, s.loan + Math.ceil(-E.ledger(s).balance / 10) * 10)); return E.ledger(s).balance >= 0; };
+    // skilled people and freight, each kept only if there is room and money for it
+    shuffle(s.dock.skilled).forEach((k) => {
+      if (!chance(0.6) || E.setupPassengers(s) + 1 > ship.berths || E.toggleSkilled(s, k.id)) return;
+      stock();
+      if (!fits() || E.ledger(s).balance < 0) { E.toggleSkilled(s, k.id); stock(); }
+    });
+    shuffle(s.cargoOffers).forEach((c) => { if (chance(0.5)) { E.toggleCargo(s, c.id); if (!fits()) E.toggleCargo(s, c.id); } });
+    for (let i = 0; i < 60 && E.holdUsed(s) > ship.hold && s.buy.water > 1; i++) E.setBuy(s, "water", s.buy.water - 1);
+    afford();
+    return s;
+  };
+  E.quickStart = () => {
+    for (let i = 0; i < 25; i++) { const s = quickTry(false); if (!E.sailProblems(s).length) return s; }
+    return quickTry(true);
+  };
+
   // ---------- voyage start ----------
   const emptySick = () => ({ scurvy: 0, fever: 0, flux: 0, pox: 0, cons: 0, hurt: 0 });
   const sickTotal = (u) => { let t = 0; for (const k in u.sick) t += u.sick[k]; return t; };

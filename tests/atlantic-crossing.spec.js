@@ -23,6 +23,30 @@ test.describe("Atlantic Crossing", () => {
     await expect(page.getByTestId("ac-title-main-1")).toBeVisible();
   });
 
+  test("quick start fits out a ship at random and is ready to weigh anchor", async ({ page }) => {
+    await page.getByTestId("ac-quick-button-1").click();
+    await expect(page.getByTestId("ac-step-h2-1")).toHaveText("Muster");
+    await expect(page.getByTestId("ac-quick-note-p-1")).toBeVisible();
+    await expect(page.getByTestId("ac-problems-ul-1")).toHaveCount(0);
+    await expect(page.getByTestId("ac-weigh-anchor-button-1")).toBeEnabled();
+    // everything can still be changed
+    await page.getByTestId("ac-back-button-1").click();
+    await expect(page.getByTestId("ac-step-h2-1")).toHaveText("The chandler");
+    await expect(page.getByTestId("ac-buy-biscuit-number-1")).not.toHaveValue("0");
+    await page.getByTestId("ac-next-button-1").click();
+    await page.getByTestId("ac-weigh-anchor-button-1").click();
+    await expect(page.getByTestId("ac-voyage-main-1")).toBeVisible();
+    await expect(page.getByTestId("ac-entry-div-1")).toContainText("Weighed anchor");
+    // a second quick start asks before giving up the voyage in progress
+    await page.keyboard.press("Escape");
+    await page.getByTestId("ac-leave-button-1").click();
+    await page.getByTestId("ac-quick-button-1").click();
+    await expect(page.getByTestId("ac-modal-div-1")).toContainText("Begin a new voyage?");
+    await page.getByTestId("ac-newyes-button-1").click();
+    await expect(page.getByTestId("ac-step-h2-1")).toHaveText("Muster");
+    await expect(page.getByTestId("ac-weigh-anchor-button-1")).toBeEnabled();
+  });
+
   test("setup: the ship will not sail until the company, the money and the stores are in order", async ({ page }) => {
     await page.getByTestId("ac-new-button-1").click();
     await expect(page.getByTestId("ac-step-h2-1")).toHaveText("Yourself");

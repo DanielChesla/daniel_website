@@ -71,6 +71,7 @@
       <nav class="menu">
         ${can ? btn("Continue the voyage", "continue", null, { key: true, def: true }) : ""}
         ${btn("Begin a new voyage", "new", null, { key: true, def: !can })}
+        ${btn("Quick start", "quick", null, { key: true, title: "A ship, company and stores chosen for you at random, ready to sail" })}
         ${btn("How to sail", "page", "how", { key: true })}
         ${btn("About the history", "page", "history", { key: true })}
         ${btn("The roll of voyages", "page", "scores", { key: true })}
@@ -87,6 +88,7 @@
       <li><strong>The company.</strong> Each group on the quay offers a price per head. You may ask each once for more; they may agree, hold, or walk away. Groups differ in temper and in what they are good for. Skilled people name their own terms.</li>
       <li><strong>Money.</strong> Passage money, a loan and freight carried for merchants all pay for stores. The loan comes back out of your score, with a quarter added.</li>
       <li><strong>Stores.</strong> Food of several kinds keeps people healthier than biscuit alone. Fresh food spoils in weeks, water goes foul, beer lasts. Ask the master what he would carry; he is usually about right.</li></ul>
+      <p><strong>Quick start</strong> on the title screen does all of this for you at random and leaves you at the muster, ready to weigh anchor. You can still go back and change anything.</p>
       <h3>At sea</h3>
       <ul><li>Each day's entry in the log is shown as it is written, with your own note on the company's temper, the stores and what to do next. Decisions are entered with what you chose and what came of it; some come back days later. <kbd>Space</kbd> puts it away and sails the next day; <kbd>Esc</kbd> puts it away and keeps the deck, so you can change sail or allowance first. Number keys choose; <kbd>Enter</kbd> takes the marked choice.</li>
       <li><strong>Sail:</strong> easy sail is slow and safe; pressing on is fast and breaks things in heavy weather.</li>
@@ -210,6 +212,7 @@
           <tr><th>Company</th><td>${E.setupPassengers(s)} passengers for ${ship.berths} berths</td></tr>
           <tr><th>Victuals</th><td>Food for about ${Math.floor(food / people)} days and drink for about ${Math.floor(drink / people)} days at the full allowance. The master reckons the passage at ${E.estDays(s)} days.</td></tr>
         </tbody></table>
+        ${s.quick ? `<p class="note" role="status" data-testid="ac-quick-note-p-1">All of this was chosen for you at random. Weigh anchor as you are, or go back through the steps and change anything you like.</p>` : ""}
         ${probs.length ? `<ul class="problems" data-testid="ac-problems-ul-1">${probs.map((p) => `<li>${esc(p)}</li>`).join("")}</ul>` : ""}`;
     },
   };
@@ -291,7 +294,7 @@
     const s = G;
     keyN = 0;
     let inner = "";
-    if (ui.modal === "confirmNew") inner = `<h2>Begin a new voyage?</h2><p>The voyage in progress will be given up and cannot be recovered.</p><div class="choices">${btn("Begin anew", "newyes", null, { key: true })}${btn("Keep the voyage I have", "closemodal", null, { key: true, def: true })}</div>`;
+    if (ui.modal === "confirmNew") inner = `<h2>Begin a new voyage?</h2><p>The voyage in progress will be given up and cannot be recovered.</p><div class="choices">${btn("Begin anew", ui.quick ? "quickyes" : "newyes", null, { key: true, id: "newyes" })}${btn("Keep the voyage I have", "closemodal", null, { key: true, def: true })}</div>`;
     else if (ui.modal === "confirmBack") inner = `<div class="art">${ART.vignette("port")}</div><h2>Put back for England?</h2><p>The master can have her home in about ${Math.max(2, Math.ceil(s.run / 85))} days. She will be repaired and you may buy stores, but the season will be later, some passengers will go ashore for good, and you may do this only once.</p><div class="choices">${btn("Put the ship about", "backyes", null, { key: true })}${btn("Hold the course", "closemodal", null, { key: true, def: true })}</div>`;
     else if (ui.modal === "fish") inner = fishHtml();
     else if (ui.entries && ui.screen === "voyage") inner = entryHtml(s);
@@ -466,7 +469,14 @@
   const ACT = {
     title: () => { ui.screen = "title"; ui.modal = null; ui.entries = null; },
     page: (a) => { ui.screen = "page"; ui.page = a; },
-    new: () => { const sv = load(SAVE); if (sv && sv.phase !== "ended") ui.modal = "confirmNew"; else ACT.newyes(); },
+    new: () => { const sv = load(SAVE); ui.quick = false; if (sv && sv.phase !== "ended") ui.modal = "confirmNew"; else ACT.newyes(); },
+    quick: () => { const sv = load(SAVE); ui.quick = true; if (sv && sv.phase !== "ended") ui.modal = "confirmNew"; else ACT.quickyes(); },
+    quickyes: () => {
+      G = E.quickStart(); G.step = STEPS.length - 1; G.quick = true;
+      ui.screen = "setup"; ui.modal = null; ui.advice = null; ui.entries = null; window.scrollTo(0, 0);
+      ui.note = "";
+      save();
+    },
     newyes: () => { G = E.newGame(); ui.screen = "setup"; ui.modal = null; ui.advice = null; ui.note = ""; ui.entries = null; save(); },
     continue: () => { G = load(SAVE); if (!G) return ACT.newyes(); ui.modal = null; ui.entries = null; ui.screen = G.phase === "setup" ? "setup" : G.phase === "ended" ? "end" : "voyage"; },
     closemodal: () => { ui.modal = null; },

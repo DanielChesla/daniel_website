@@ -445,6 +445,33 @@ test("castaways taken aboard come back in the log some days later, for good or i
   assert.match(s.log[s.log.length - 1].t, /I chose to leave the men in the boat/);
 });
 
+test("quick start gives a random fitting-out that is always ready to sail", () => {
+  const seen = { bg: {}, port: {}, dest: {}, route: {}, ship: {} };
+  let arrived = 0, share = 0;
+  for (let seed = 1; seed <= 80; seed++) {
+    E.setRng(E.seeded(seed * 3));
+    const s = E.quickStart();
+    assert.deepEqual(E.sailProblems(s), [], "ready to sail, seed " + seed);
+    assert.ok(s.leader.name.includes(" "));
+    assert.ok(s.month >= 2 && s.month <= 5, "sails in spring");
+    assert.ok(E.setupPassengers(s) >= 20 && E.setupPassengers(s) <= E.ship(s).berths, "berths are not overfilled");
+    assert.ok(E.holdUsed(s) <= E.ship(s).hold);
+    assert.ok(E.ledger(s).balance >= 0);
+    assert.ok(s.buy.tackle >= 1, "fishing lines are aboard");
+    seen.bg[s.leader.bg] = seen.port[s.port] = seen.dest[s.dest] = seen.route[s.route] = seen.ship[s.shipId] = 1;
+    E.startVoyage(s);
+    playOut(s);
+    if (s.end.kind === "arrived") { arrived++; share += E.score(s).share; }
+  }
+  assert.equal(Object.keys(seen.bg).length, 3);
+  assert.equal(Object.keys(seen.port).length, 3);
+  assert.equal(Object.keys(seen.dest).length, 5);
+  assert.equal(Object.keys(seen.route).length, 2);
+  assert.equal(Object.keys(seen.ship).length, 3);
+  assert.ok(arrived >= 68, arrived + " of 80 quick starts arrived");
+  assert.ok(share / arrived > 0.7, "mean share landed alive " + (share / arrived).toFixed(3));
+});
+
 test("a voyage that does not arrive scores nothing for survivors", () => {
   const s = afloat(32);
   E.finish(s, "foundered", "She went down.");

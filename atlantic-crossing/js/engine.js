@@ -490,6 +490,7 @@
     return null;
   };
   E.LEAN = [0.5, 1.2, 1.5, 2]; // short and barest allowance: how much likelier sickness is, then how much faster scurvy comes on
+  E.HARD = 4; // how readily the company sickens, over all: the one figure that sets how hard the crossing is
   E.WASTE = 0.008; // the share of bread, peas and meat that spoils each day after the first fortnight
   E.reckoned = (s) => ({ lat: s.pos.lat, lon: s.pos.lon + s.navOff / (60 * Math.cos(s.pos.lat * RAD)) });
 
@@ -614,6 +615,7 @@
       pox: count("pox") > 0 ? 0.006 * (1 + 3 * count("pox") / pop) * (s.flags.poxConfined ? 0.4 : 1) : 0,
       cons: 0.001 * (cold ? 1.8 : 1) * sf,
     };
+    ["scurvy", "fever", "flux", "cons"].forEach((k) => { rate[k] *= E.HARD; });
     const scurvyWas = count("scurvy");
     units.forEach((u) => {
       if (u.n <= 0) return;

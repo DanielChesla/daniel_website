@@ -961,6 +961,259 @@
       else { if (g) kill(s, g, Math.min(g.n, ri(1, 3)), "in an attempt on a Spanish bark"); hurtRandom(s, ri(1, 3), true); addMorale(s, -6); log(s, "The bark had more men than she showed, and a pair of swivel guns. The boats were beaten off with loss. We have made an enemy, and deserved to.", "bad"); }
     } });
 
+  // ================= victuals: want, fishing and trade =================
+  // Stores are lost in more ways than they are gained, so the lines and a passing sail matter.
+  const short = (s) => E.shortOfFood(s);
+  const hungry = (s) => short(s) || s.hunger > 0 || s.rations !== "full";
+  const fishSkill = (s) => (E.hasSkill(s, "fisherman") ? 1.4 : 1) * (E.hasType(s, "fisherfolk") ? 1.2 : 1);
+  const fishName = (c) => (c.region === "banks" ? "cod" : warm(c) ? pick(["bonito", "dorado", "albacore"]) : pick(["mackerel", "herring", "pilchard"]));
+  const daysOf = (s, x) => { const n = x / Math.max(1, E.people(s)); return n < 0.75 ? "the better part of a day's" : n < 1.5 ? "a day's" : nw(Math.round(n)) + " days'"; };
+  const landFish = (s, got) => { s.fished = true; s.flags.lastFished = s.day; s.stats.fish += Math.round(got); };
+
+  // ----- stores that fail -----
+  opt({ id: "shortCasks", when: (s) => (s.day >= 7 && s.day <= 32 && s.stores.meat + s.stores.biscuit > 400 ? 0.06 : 0),
+    ask(s) {
+      const lost = loseStore(s, "meat", 0.16 + rf() * 0.1) + loseStore(s, "biscuit", 0.09 + rf() * 0.07) + loseStore(s, "peas", 0.06 + rf() * 0.06);
+      return { title: "The chandler's measure", art: "quarrel",
+        text: "The steward has broken into the lower tier and come aft with a grey face. The casks there are not what their heads say: some are a third brine, some are packed out with shin bones and hooves, the biscuit in two butts is last year's, baked over, and there is gravel in the peas. By his count the ship is poorer by " + daysOf(s, lost) + " food than the bills allow. The chandler is a thousand miles astern. " + (short(s) ? "The stores were none too many before this." : "There is still enough, with care, if nothing else goes amiss."),
+        choices: ["Tell the company plainly, and keep the allowance as it is", "Shorten the allowance at once", "Say nothing, and trust to the lines and a passing sail"] };
+    },
+    answer(s, i) {
+      if (i === 0) { if (s.morale >= 45) { addMorale(s, 1); log(s, "I read the steward's count to all hands at the mainmast. They took it better than I feared: they would sooner be told than guess. Several asked whether the lines might go out oftener.", "event"); } else { addMorale(s, -5); log(s, "I read the steward's count to all hands at the mainmast. They were in no temper to hear it, and it is said forward that the chandler and I divided the difference.", "bad"); } }
+      else if (i === 1) { if (s.rations === "full") E.setRations(s, "short"); else addMorale(s, -1); log(s, "I gave the order and no reason for it. The messes have supplied reasons of their own.", "event"); }
+      else if (chance(0.4)) { addMorale(s, -7); log(s, "I said nothing of the short casks. The steward's boy said a good deal, and by supper the whole ship knew it and knew that I had kept it from them.", "bad"); }
+      else log(s, "I said nothing of the short casks, and the steward has held his tongue. The difference must be made up out of the sea, or out of some other ship's bread room.", "event");
+    } });
+
+  opt({ id: "hotMeat", cd: 25, when: (s, c) => (s.wx.temp >= 1 && s.day > 12 && s.stores.meat > c.people * 6 ? 0.06 : 0),
+    ask: (s) => ({ title: "The meat is turning", art: "sickness",
+      text: "The heat has got into the hold. The cook has opened three casks of beef running and each smells worse than the last: the pickle has gone ropy and the meat is green at the bone. " + (E.hasSkill(s, "cooper") ? "The cooper says he can draw the old pickle, scald the casks and salt the sound meat down afresh." : "A cooper would draw the pickle and salt it down afresh. Without one it would be rough work, and some would be lost in the doing.") + " Left alone, more will follow.",
+      choices: ["Draw the pickle and salt the sound meat down afresh", "Serve the doubtful casks first, with meat every day while it lasts", "Condemn every doubtful cask over the side"] }),
+    answer(s, i) {
+      if (i === 0) { const cooper = E.hasSkill(s, "cooper"), lost = loseStore(s, "meat", cooper ? 0.05 : 0.13); log(s, cooper ? "The cooper and his mates worked two days in the hold, scalding and salting. About " + daysOf(s, lost) + " meat was past saving; the rest is as sound as when it was killed." : "The seamen drew the pickle and salted the meat down again as best they knew. About " + daysOf(s, lost) + " meat was lost in the doing, and the hold stinks.", cooper ? "good" : "event"); }
+      else if (i === 1) { loseStore(s, "meat", 0.07); const cook = E.hasSkill(s, "cook"); if (!cook) { s.badFood = 5; hurtRandom(s, ri(1, 3), true, "flux"); } addMorale(s, cook ? 2 : 0); log(s, cook ? "The cook picked the casks over, served the best of the doubtful meat first with a great deal of pepper, and threw out the rest. Nobody has been the worse for it." : "The doubtful casks were served out first. Some of it should not have been served at all, and there is a flux in two of the messes.", cook ? "good" : "bad"); }
+      else { const lost = loseStore(s, "meat", 0.2); log(s, "Every cask that smelled amiss went over the side: " + daysOf(s, lost) + " meat for the sharks, which followed us till dark.", "bad"); }
+    } });
+
+  add({ id: "sodden", cd: 20, when: (s) => (s.wet > 0 && s.day > 4 && s.stores.peas + s.stores.biscuit > 300 ? 0.07 : 0),
+    news(s) { const lost = loseStore(s, "peas", (0.1 + rf() * 0.1) * coop(s)) + loseStore(s, "biscuit", (0.05 + rf() * 0.05) * coop(s)); log(s, "The gale drove water down the hatchways and into the lower hold. Sacks of peas have burst and sprouted and a tier of bread is paste: about " + daysOf(s, lost) + " food spoiled." + (coop(s) < 1 ? " The cooper's tight casks saved a good deal more." : ""), "bad"); } });
+
+  opt({ id: "mouldBread", cd: 25, when: (s) => (s.day > 18 && s.stores.biscuit > 300 ? 0.035 : 0),
+    ask: (s) => ({ title: "Blue bread", art: "sickness",
+      text: "The damp of the hold has got into the bread room at last. The biscuit in the after tiers is furred blue and green, and soft enough to bend. The steward says it will run through the whole room like fire through thatch unless something is done. " + (E.hasSkill(s, "cook") ? "The cook offers to bake it hard again, a tray at a time." : "There is no cook to bake it over, only such hands as can be spared from the deck."),
+      choices: ["Bake it over again, tray by tray", "Pick it over on deck in the sun and stow the sound bread apart", "Serve it as it comes and say nothing"] }),
+    answer(s, i) {
+      if (i === 0) { const cook = E.hasSkill(s, "cook"), lost = loseStore(s, "biscuit", cook ? 0.04 : 0.1); if (s.items.timber > 0 && chance(0.3)) s.items.timber--; log(s, (cook ? "The cook baked the blue bread over again for four days together. " : "The blue bread was baked over by whoever could be spared, and a good deal of it burned. ") + "About " + daysOf(s, lost) + " bread was past saving, and the firewood is the less.", cook ? "good" : "event"); }
+      else if (i === 1) { const wet = s.wx.rain || s.wx.str >= 4, lost = loseStore(s, "biscuit", wet ? 0.14 : 0.07); log(s, wet ? "The bread was brought up to be picked over and the weather turned on it. What was damp before is paste now: about " + daysOf(s, lost) + " bread gone." : "Every butt was turned out on a sail in the sun and picked over by the women and children. About " + daysOf(s, lost) + " bread went to the gulls; the rest is dry and stowed apart.", wet ? "bad" : "event"); }
+      else { const lost = loseStore(s, "biscuit", 0.12); s.badFood = 4; addMorale(s, -3); log(s, "The bread was served as it came. The people scrape the fur off and eat what is under it, and the mould has gone through the room as the steward said it would: about " + daysOf(s, lost) + " bread is lost.", "bad"); }
+    } });
+
+  add({ id: "leanFare", cd: 12, when: (s) => (s.day > 10 && (s.hunger > 1 || s.rations === "starve") ? 0.2 : 0),
+    news(s) { addMorale(s, -2); log(s, pick(["A rat fetches fourpence between decks, and there are few left to sell.", "Men are trading tobacco, a clean shirt, even promises of land in the new country, for a biscuit.", "The cook has boiled the hide off an old sea chest with the last of the pepper, and there were those who thanked him for it.", "The children have stopped playing. They sit by the cook-room door and watch it."]), "bad"); } });
+
+  // ----- the lines -----
+  add({ id: "shoal", cd: 6, when: (s, c) => (s.day > 2 && s.wx.str <= 2 ? 0.025 + c.reg.rich / 300 : 0),
+    news(s, c) {
+      s.flags.run = s.day + 1;
+      const f = fishName(c);
+      log(s, pick(["The sea about the ship is alive with " + f + ", breaking the surface on every side.", "A great shoal of " + f + " has kept company with the ship since dawn, thick as sheep in a fold.", "The water under the counter is dark with " + f + ", and the gulls are working over them."]) + (s.items.tackle > 0 ? " Lines put over today or tomorrow should come up heavy." : " And there is not a hook in the ship."), s.items.tackle > 0 ? "good" : "event");
+    } });
+
+  opt({ id: "fishDay", cd: 10, when: (s) => (short(s) && s.items.tackle > 0 && s.wx.str <= 2 && s.day > 8 ? 0.16 : 0),
+    ask: (s, c) => ({ title: "A day for the lines", art: "fishing",
+      text: "The steward's figures are known all over the ship: at this rate the stores will not see her in. This morning the sea is quiet" + (E.fishRun(s) ? " and alive with fish" : c.reg.rich >= 20 ? " and these are famous fishing grounds" : "") + ". The master offers to lie to for the day, put the boat in the water and every line over the side, and salt down whatever is not eaten fresh. It would cost a day's sailing, and nobody can promise the fish.",
+      choices: ["Lie to and fish the day through", "Fish as she sails, with every idle hand at a line", "Hold the course and leave the lines in their locker"] }),
+    answer(s, i) {
+      if (i === 2) { log(s, "The ship kept her course. The steward's figures have not improved.", "event"); return; }
+      const c = E.ctx(s), p = E.people(s);
+      const k = clamp(c.reg.rich / 10, 0.7, 2.5) * (1 + 0.25 * (s.items.tackle - 1)) * fishSkill(s) * (E.fishRun(s) ? 1.6 : 1) * (chance(0.15) ? 0.15 : 1);
+      const got = p * (i === 0 ? 1.5 + rf() * 3 : 0.3 + rf() * 0.8) * k;
+      if (i === 0) s.delay += 1;
+      landFish(s, got);
+      const fresh = Math.min(got, p * 1.2), salted = (got - fresh) * 0.75;
+      s.stores.catch += fresh; s.stores.meat += salted;
+      addMorale(s, got > p ? 4 : got > p * 0.4 ? 1 : -2);
+      if (got < p * 0.4) log(s, i === 0 ? "The ship lay to from dawn till dark with every line out, and the sea might have been a mill pond for all that came out of it. A day gone, and a few fish for the sick." : "Lines were trailed from every port and chain-plate as she sailed. A few fish, no more.", i === 0 ? "bad" : "event");
+      else log(s, (i === 0 ? "The ship lay to from dawn till dark. Men, women and boys hauled till their hands bled, and the deck was silver to the ankles. " : "With every idle hand at a line the fish came aboard steadily all day. ") + "There was " + daysOf(s, got) + " food in it" + (salted > p * 0.3 ? ", the greater part split and salted down in the empty meat casks." : ", eaten fresh."), "good");
+    } });
+
+  opt({ id: "greatCatch", cd: 5, when: (s, c) => (s.stores.catch > c.people * 0.6 ? 0.9 : 0),
+    ask: (s) => ({ title: "More fish than mouths", art: "fishing",
+      text: "The lines have done better than anyone looked for, and there is fish lying on the deck that the company cannot eat while it is good. By tomorrow night it will stink. " + (E.hasSkill(s, "fisherman") || E.hasType(s, "fisherfolk") ? "The fishermen aboard say they can split and salt it as it is done on the Banks." : "The seamen say it can be split and salted in the pickle of the empty meat casks, after a fashion.") + " Or it can be hung in the rigging to dry, if the weather stays kind.",
+      choices: ["Split it and salt it down", "Hang it in the rigging to dry", "Serve it all out fresh, as much as each can eat"] }),
+    answer(s, i) {
+      const p = E.people(s), spare = s.stores.catch;
+      if (i === 0) { const keep = spare * (E.hasSkill(s, "fisherman") || E.hasType(s, "fisherfolk") ? 0.9 : 0.7); s.stores.catch = 0; s.stores.meat += keep; log(s, "The fish was split, salted and headed up in the empty casks: " + daysOf(s, keep) + " food that will keep to the end of the voyage.", "good"); }
+      else if (i === 1) { s.stores.catch = 0; if (chance(s.wx.rain ? 0.3 : 0.7)) { s.stores.meat += spare * 0.85; log(s, "The fish was split and hung in the shrouds, where two days of sun and wind made stockfish of it: " + daysOf(s, spare * 0.85) + " food, and the ship looks like a fishmonger's stall.", "good"); } else { addMorale(s, -1); log(s, "The fish was hung in the shrouds, and it came on to rain. What the gulls left went soft and had to be cut down and thrown over.", "bad"); } }
+      else { s.scurvy = Math.max(0, s.scurvy - 4); addMorale(s, 4); log(s, "Every mess had as much fresh fish as it could eat, fried, boiled and in a pie. The people went to their berths full for once. What was left will not keep.", "good"); }
+    } });
+
+  opt({ id: "porpoise", cd: 25, when: (s) => (s.day > 5 && s.wx.str >= 1 && s.wx.str <= 3 ? (hungry(s) ? 0.05 : 0.015) : 0),
+    ask: () => ({ title: "Porpoises under the bow", art: "fishing",
+      text: "A school of porpoises has been playing under the bowsprit since first light, crossing within a fathom of the stem. The boatswain has a harping iron and says he has struck them before: the flesh eats like coarse beef, and the liver like a hog's. The older seamen say that porpoises bring a fair wind, and that it is poor thanks to put an iron in one.",
+      choices: ["Send the boatswain out on the bowsprit with the iron", "Let them be"] }),
+    answer(s, i) {
+      if (i === 1) { addMorale(s, 1); log(s, "The porpoises were left to their play and kept the ship company till dusk. The fair wind they are said to bring has not yet been seen.", "event"); return; }
+      const p = E.people(s);
+      if (chance(Math.min(0.85, 0.5 * fishSkill(s)))) { const n = ri(1, 2), got = n * p * 0.6; s.stores.catch += got; landFish(s, got); addMorale(s, 3); log(s, (n === 1 ? "The boatswain struck one fair behind the fin and it was hauled aboard with a running bowline." : "The boatswain struck two, one after the other, before the school took fright.") + " Fresh meat for every mess, and the seamen who spoke of ill luck ate their share.", "good"); }
+      else if (chance(0.25)) { if (sickTotal(s.crew) < s.crew.n) s.crew.sick.hurt++; log(s, "The boatswain struck, the porpoise sounded, and the line took a turn round his leg and all but had him over the bows. He is laid up, and the iron is at the bottom of the sea.", "bad"); }
+      else log(s, "The boatswain struck three times and drew the iron back clean each time. The porpoises went off to windward, and the old hands looked satisfied.", "event");
+    } });
+
+  opt({ id: "seaBirds", cd: 30, when: (s) => (hungry(s) && s.day > 10 && s.wx.str <= 3 ? 0.06 : 0),
+    ask: () => ({ title: "Birds in the rigging", art: "calm",
+      text: "At dusk a flight of weary sea fowl has settled on the yards, so tame or so spent that they sit still while a man walks up to them. Hungry people are looking up at them. The seamen are divided: some say a bird that comes aboard to rest is a guest, and others are already climbing.",
+      choices: ["Send the boys aloft with sacks", "Forbid it"] }),
+    answer(s, i) {
+      if (i === 1) { addMorale(s, -3); log(s, "I would not have them touched. The birds flew at sunrise. I am told it was said at breakfast that I am tenderer of fowls than of children.", "event"); return; }
+      const got = E.people(s) * (0.3 + rf() * 0.5); s.stores.catch += got; addMorale(s, 2);
+      const fell = chance(0.08); if (fell) hurtRandom(s, 1, true);
+      log(s, "The boys went up with sacks and came down with them full. The birds taste of fish and lamp oil, and there was not a bone left by morning." + (fell ? " One lad missed his footing coming down and is hurt." : ""), fell ? "event" : "good");
+    } });
+
+  add({ id: "linesLost", cd: 20, when: (s) => (s.items.tackle > 0 && s.flags.lastFished >= s.day - 1 ? 0.06 : 0),
+    news(s) {
+      const what = "Something a great deal bigger than a dinner took the bait, ran out every fathom and went off with the lot. ";
+      if (E.hasSkill(s, "blacksmith")) log(s, what + "The blacksmith has forged new hooks out of a bar of Spanish iron, and they are better than the bought ones.", "event");
+      else if (s.items.tackle > 1) { s.items.tackle--; log(s, what + "A whole set of lines and hooks is gone. There is another set in the locker.", "bad"); }
+      else if (chance(0.35)) { s.items.tackle = 0; log(s, what + "They were the only lines aboard. There will be no more fishing unless hooks can be made or come by.", "bad"); }
+      else log(s, what + "The seamen have knotted up what was left and bent on the last spare hooks. I wish I had bought a second set.", "event");
+    } });
+
+  opt({ id: "makeLines", cd: 25, when: (s) => (s.items.tackle <= 0 && s.day > 6 ? (hungry(s) ? 0.14 : 0.04) : 0),
+    ask(s) {
+      const smith = E.hasSkill(s, "blacksmith");
+      return { title: "Not a hook in the ship", art: "fishing",
+        text: "The sea is full of fish and there is nothing aboard to catch them with. " + (smith ? "The blacksmith says he can draw hooks out of nails as fast as they are wanted." : "The seamen say hooks can be bent out of nails and sail needles, after a fashion.") + (s.items.cordage > 0 ? " Line can be had by unlaying a coil of the spare cordage." : " There is no cordage to spare for line, so it must be twisted from sewing thread and old rope yarn.") + " It may also be that some passenger has tackle in his chest and has kept quiet about it.",
+        choices: ["Set the handiest men to making hooks and lines", "Offer a crown for any tackle the passengers have by them", "Do without"] };
+    },
+    answer(s, i) {
+      if (i === 2) { log(s, "Nothing was done. The fish go by under the counter and the people watch them.", "event"); return; }
+      if (i === 0) {
+        const cord = s.items.cordage > 0; if (cord) s.items.cordage--;
+        if (chance(E.hasSkill(s, "blacksmith") ? 1 : cord ? 0.75 : 0.5)) { s.items.tackle = 1; addMorale(s, 2); log(s, "By evening there were a dozen lines ready, with hooks of bent nail filed to a barb. They are ugly, and they will catch fish.", "good"); }
+        else log(s, "Hooks were bent out of nails and lines twisted from what could be found. The hooks straightened at the first good fish and the lines parted at the second. It will not serve.", "bad");
+        return;
+      }
+      const cost = Math.min(s.cash, 1); s.cash -= cost;
+      if (chance(E.hasType(s, "fisherfolk") ? 0.95 : 0.45)) { s.items.tackle = 1; log(s, "A crown was cried for fishing tackle, and a good set of lines and hooks came up out of a passenger's chest within the quarter hour. He had been keeping it for the new country.", "good"); }
+      else { s.cash += cost; log(s, "A crown was cried for fishing tackle through the whole ship. Nobody had so much as a bent pin.", "event"); }
+    } });
+
+  opt({ id: "strangeFish", when: (s, c) => (["caribbean", "bermuda", "trades", "horse"].includes(c.region) && s.flags.lastFished >= s.day - 1 ? 0.12 : 0),
+    ask: () => ({ title: "A fish nobody knows", art: "fishing",
+      text: "Among the catch is a basket of fish that no man aboard can put a name to: broad, blunt-headed things, red as a soldier's coat, with teeth like a dog's. There is a good dinner in them for half the ship. One of the seamen swears he has seen a whole crew laid on their backs by just such a fish in the Indies, their lips numb and their bowels turned to water. Another says he has eaten them a hundred times.",
+      choices: ["Try it on the ship's cat and wait a day", "Serve it out to the messes", "Throw it back"] }),
+    answer(s, i) {
+      const p = E.people(s), bad = chance(0.3);
+      if (i === 2) { log(s, "The strange fish went back over the side. The man who has eaten them a hundred times was eloquent about it.", "event"); return; }
+      if (i === 0) { if (bad) log(s, "The cat ate a head and by morning could not stand. The fish went over the side, and the cat, to the general relief, has recovered.", "good"); else { s.stores.catch += p * 0.25; log(s, "The cat ate a head, washed, and asked for another. By then half the fish had gone soft in the heat, and the rest made a fair supper.", "event"); } return; }
+      if (bad) { hurtRandom(s, ri(3, 7), true, "flux"); addMorale(s, -4); log(s, "The strange fish was served out. By midnight those who had eaten of it were crying out that their mouths were numb and their hands burned in cold water, and the surgeon's berth is full.", "bad"); }
+      else { s.stores.catch += p * 0.6; addMorale(s, 2); log(s, "The strange fish was served out and proved as sweet as any that swims. The seaman who prophesied against it ate two.", "good"); }
+    } });
+
+  // ----- buying, selling and bartering at sea -----
+  const WANTS = [["sailcloth", "a bolt of sailcloth", "has blown out half her canvas"], ["cordage", "a coil of cordage", "is knotting her rigging together with spun yarn"], ["timber", "a load of spars and plank", "is fishing a sprung yard with capstan bars"], ["powder", "a barrel of powder", "has not a charge left for her guns"]];
+  opt({ id: "barter", cd: 14, when: (s, c) => (s.day > 6 && c.region !== "channel" ? c.reg.friendly * 0.6 + 0.012 + (short(s) ? 0.05 : 0) : 0),
+    ask(s, c) {
+      const have = WANTS.filter((w) => s.items[w[0]] > 0), w = pick(have.length ? have : WANTS);
+      const has = s.items[w[0]] > 0, cost = Math.max(3, Math.ceil(c.people / 6));
+      return { title: "A ship in want of stores", art: "sail", data: { w: w[0], what: w[1], has, cost },
+        text: "A " + pick(["Dutch fly-boat", "Bristol ship", "Biscayner", "small London bark"]) + " has run down to speak us. She " + w[2] + ", and her master asks whether we can spare " + w[1] + ". He has little money and a full bread room: " + pick(["stockfish and rice", "biscuit and Dutch cheese", "salt cod and oil", "pease and bacon"]) + ", more than his few hands will eat. " + (has ? "He would give a week's victuals for it." : "We have none to give him. He would sell victuals for silver instead, and he knows what bread is worth out here."),
+        choices: has ? ["Trade " + w[1] + " for a week's victuals", "Keep the spares and offer silver (£" + cost + ")", "Wish him well and sail on"] : ["Buy what he will sell for silver (£" + cost + ")", "Offer him beer for bread, cask for cask", "Wish him well and sail on"] };
+    },
+    answer(s, i, d) {
+      const p = E.people(s);
+      const silver = () => { if (s.cash < d.cost) { log(s, "He would have sold, but there is not £" + d.cost + " in the chest. He was sorry for it, and made sail.", "event"); return; } s.cash -= d.cost; s.stores.biscuit += p * 2.5; s.stores.meat += p * 1.5; log(s, "For £" + d.cost + " he sent across four days of bread and fish. It is three times the London price, and I paid it gladly.", "good"); };
+      if (i === 2) { log(s, "We had nothing for him, or chose to have nothing, and he bore away to try the next sail.", "event"); return; }
+      if (d.has && i === 0) { s.items[d.w] = Math.max(0, s.items[d.w] - 1); s.stores.biscuit += p * 4; s.stores.meat += p * 3; addMorale(s, 2); log(s, "The boat took across " + d.what + " and came back loaded to the thwarts: a week's victuals for the whole company. Both masters thought they had the better of it.", "good"); }
+      else if (d.has || i === 0) silver();
+      else if (s.stores.beer < p * 6) log(s, "He would have taken beer, but when the casks were counted there was none that could be spared.", "event");
+      else { s.stores.beer -= p * 3; s.stores.biscuit += p * 3; log(s, "Three days of our beer went across and three days of his bread came back. We shall be drier and better fed.", "event"); }
+    } });
+
+  opt({ id: "fruitBoat", cd: 20, when: (s, c) => (["iberian", "horse", "trades", "caribbean", "bermuda"].includes(c.region) && s.day > 4 ? 0.035 : 0),
+    ask(s, c) {
+      const a = Math.max(2, Math.ceil(c.people / 20)), b = Math.max(3, Math.ceil(c.people / 14));
+      return { title: "A trader alongside", art: "sail", data: { a, b },
+        text: "A small lateen-rigged island trader has put herself under our lee and is selling over the side. Her deck is piled with oranges, lemons, onions and strings of garlic, with skins of wine and some goats tethered aft. Her master holds up his fingers for the price and will not be beaten down: he has sold to scurvy ships before. " + (s.scurvy > 20 ? "Our own people's gums would be the better for what she carries." : "We have no scurvy yet, and a long way still to go."),
+        choices: ["Buy fruit and onions (£" + a + ")", "Buy wine and two milch goats (£" + b + ")", "Buy both (£" + (a + b) + ")", "Buy nothing"] };
+    },
+    answer(s, i, d) {
+      if (i === 3) { log(s, "We bought nothing. She dropped astern with her oranges, and the people watched her out of sight.", "event"); return; }
+      const cost = i === 0 ? d.a : i === 1 ? d.b : d.a + d.b, p = E.people(s);
+      if (s.cash < cost) { log(s, "Her master would not give credit to a ship he will never see again, and there is not £" + cost + " in the chest.", "event"); return; }
+      s.cash -= cost;
+      if (i !== 1) { s.age.fresh = s.age.fresh * s.stores.fresh / (s.stores.fresh + p * 4); s.stores.fresh += p * 4; s.stores.lemon += p * 8; s.scurvy = Math.max(0, s.scurvy - 6); addMorale(s, 3); }
+      if (i !== 0) { s.stores.beer += p * 3; s.cap = Math.max(s.cap, s.stores.beer + s.stores.water); s.animals.goat += 2; addMorale(s, 2); }
+      log(s, "For £" + cost + " we had " + (i === 0 ? "baskets of oranges, lemons and onions" : i === 1 ? "six skins of wine and two goats in milk" : "her fruit, her onions, six skins of wine and two goats in milk") + " swayed aboard." + (i !== 1 ? " There is nothing like it against the scurvy." : " The children will have milk."), "good");
+    } });
+
+  opt({ id: "farSail", cd: 15, when: (s, c) => (short(s) && s.day > 8 && c.region !== "channel" ? 0.1 : 0),
+    ask: () => ({ title: "A sail far to leeward", art: "sail",
+      text: "The masthead has raised a sail, hull down to leeward and standing across our track. She may be an honest trader with bread to sell, and bread is what we lack. She may be something else. To run down to her will cost the day, with no certainty that she will wait for us.",
+      choices: ["Bear down and speak her", "Hold the course"] }),
+    answer(s, i) {
+      if (i === 1) { log(s, "We held our course and the sail sank below the sea's edge. Nobody will ever know what she had in her bread room.", "event"); return; }
+      s.delay += 1;
+      const p = E.people(s), r = rf();
+      if (r < 0.12) { log(s, "We ran down to her all day. She let us come within a mile, then hauled her wind, opened her ports and showed us what she was.", "bad"); E.ask(s, "hostile"); return; }
+      if (r < 0.37) { addMorale(s, -2); log(s, "We ran down to her all day. She liked the look of us no better than we might have liked hers, made all sail and was gone by dark. A day thrown away.", "bad"); return; }
+      const cod = r < 0.62, cost = Math.max(2, Math.ceil(p / (cod ? 12 : 6))), pay = Math.min(s.cash, cost), part = pay / cost;
+      s.cash -= pay; s.stores.meat += p * (cod ? 6 : 3) * part; s.stores.biscuit += p * (cod ? 1 : 4) * part; addMorale(s, 3);
+      log(s, (cod ? "She proved a West Country fisherman homeward bound with her hold full of salt cod, and glad to sell some of it short of the market." : "She proved an honest trader, and her master sold us bread and meat at a price that showed he knew our need.") + (part < 1 ? " We had only £" + pay + " to give him, and he measured his kindness to it." : " It cost £" + pay + ".") + " The boat made four journeys.", "good");
+    } });
+
+  opt({ id: "freightForFood", when: (s) => (short(s) && s.day > 10 && s.cargo.some((cg) => cg.intact) ? 0.08 : 0),
+    ask(s, c) {
+      const cg = pick(s.cargo.filter((x) => x.intact)), cost = Math.max(4, Math.ceil(c.people / 5));
+      if (!cg) return null;
+      return { title: "A buyer for the freight", art: "sail", data: { what: cg.what, cost },
+        text: "A homeward-bound ship has spoken us. Her master has victuals to spare and small use for silver, but when he hears what lies in our hold his eye brightens: the " + cg.what + " would fetch a price where he is going. He offers a fortnight's bread and meat for the lot. The freight is not ours to sell. It is carried for merchants who will want an account of it, and £" + cg.fee + " hangs on its delivery.",
+        choices: ["Trade the freight for a fortnight's victuals", "Offer him silver instead (£" + cost + ")", "Keep faith with the freighters and sail on"] };
+    },
+    answer(s, i, d) {
+      const p = E.people(s), cg = s.cargo.find((x) => x.intact && x.what === d.what);
+      if (i === 0 && cg) { cg.intact = false; s.stores.biscuit += p * 8; s.stores.meat += p * 6; addMorale(s, 4); log(s, "The " + d.what + " went over the side into his boats and a fortnight's victuals came back. I have written the merchants a letter that I hope to be alive to deliver. The people do not care whose goods fed them.", "good"); }
+      else if (i === 1) { if (s.cash < d.cost) log(s, "There is not £" + d.cost + " in the chest, and he would not take less.", "event"); else if (chance(0.6)) { s.cash -= d.cost; s.stores.biscuit += p * 3; s.stores.meat += p * 2; log(s, "He grumbled that he could not eat silver, took £" + d.cost + ", and spared five days of bread and meat.", "good"); } else log(s, "He wanted goods and not money, and said so. He kept his bread and we kept our silver.", "event"); }
+      else { addMorale(s, -3); log(s, "I told him the freight was not mine to sell. He thought me a fool and the people think the same, but the merchants shall have their goods.", "event"); }
+    } });
+
+  opt({ id: "breadBuyer", when: (s, c) => (s.day > 10 && c.left > 400 && c.region !== "channel" && E.foodDays(s) > E.daysToGo(s) * 1.25 ? 0.015 : 0),
+    ask(s, c) {
+      const price = Math.max(5, Math.ceil(c.people / 4));
+      return { title: "Silver for bread", art: "sail", data: { price },
+        text: "A Flemish ship has hailed us, fourteen weeks out and driven off her course, with her people on a biscuit a day. Her master will not beg. He offers £" + price + " in Spanish silver for a week of our bread and meat, which is four times what it cost in England. By the steward's count we have it to spare today. Whether we shall have it to spare in a month is another question.",
+        choices: ["Sell him a week's victuals for £" + price, "Sell him half as much for half the money", "Give him three days' bread and take nothing", "Refuse him"] };
+    },
+    answer(s, i, d) {
+      const p = E.people(s), give = (b, m) => { s.stores.biscuit = Math.max(0, s.stores.biscuit - p * b); s.stores.meat = Math.max(0, s.stores.meat - p * m); };
+      if (i === 0) { give(4, 3); s.cash += d.price; log(s, "A week of our victuals went across in his boat and £" + d.price + " in pieces of eight came back. It is the best bargain of the voyage, if the wind stays fair.", "event"); }
+      else if (i === 1) { const half = Math.round(d.price / 2); give(2, 1.5); s.cash += half; log(s, "We sold him half of what he asked and took £" + half + " for it. He would have liked more, and so in a month may we.", "event"); }
+      else if (i === 2) { give(3, 0); s.flags.charity = 1; addMorale(s, godly(s) ? 5 : 2); log(s, "I would not sell bread to starving men. Three days of biscuit went across as a gift, and their master stood bareheaded at his rail as we parted.", "good"); }
+      else { addMorale(s, godly(s) ? -5 : -2); log(s, "I told him our own need was too great. He looked at our full-fed people along the rail, and said nothing, and filled his sails.", "bad"); }
+    } });
+
+  opt({ id: "killStock", when: (s) => ((short(s) || s.hunger > 0) && s.day > 10 && s.animals.goat + s.animals.pig >= 1 && s.animals.goat + s.animals.pig + s.animals.hens >= 3 ? 0.1 : 0),
+    ask(s) {
+      const an = s.animals, list = [an.pig ? nw(an.pig) + (an.pig === 1 ? " pig" : " pigs") : "", an.goat ? nw(an.goat) + (an.goat === 1 ? " goat" : " goats") : "", an.hens ? nw(an.hens) + " coops of hens" : ""].filter(Boolean).join(", ");
+      if (!list) return null;
+      return { title: "The beasts or the people", art: "quarrel",
+        text: "The messes are pinched and the pens are not: " + list + " still stand in them, eating fodder and drinking water. They were bought to breed in the new country, and the goats' milk goes to the children and the sick. The people forward say plainly that no beast should be fed while a Christian goes hungry.",
+        choices: ["Kill them all and salt down what is not eaten", an.pig ? "Kill the pigs and keep the goats and hens" : "Kill the goats and keep the hens", "Keep every beast for the plantation"] };
+    },
+    answer(s, i) {
+      const an = s.animals, p = E.people(s);
+      if (i === 2) { addMorale(s, -5); log(s, "I would not have the breeding stock touched. A colony without beasts is a colony that starves in its second year, but that is a long way off and supper is tonight, and they do not thank me.", "bad"); return; }
+      let got = 0;
+      if (i === 0) { got = an.pig * 40 + an.goat * 25 + an.hens * 8; an.pig = 0; an.goat = 0; an.hens = 0; }
+      else if (an.pig) { got = an.pig * 40; an.pig = 0; }
+      else { got = an.goat * 25; an.goat = 0; }
+      const fresh = Math.min(got, p); s.stores.catch += fresh; s.stores.meat += (got - fresh) * 0.8;
+      addMorale(s, E.hasType(s, "farmers") && i === 0 ? 1 : 4);
+      log(s, (i === 0 ? "The pens were emptied in an afternoon. " : "The butchering was done on the forecastle. ") + "There was fresh meat at every mess, " + daysOf(s, got) + " food in all" + (got > p * 1.2 ? ", and the rest is salted down." : ".") + (i === 0 ? " There will be no milk for the children now, and nothing to breed from when we land." : ""), "good");
+    } });
+
   // ================= optional detours =================
   const detour = (id, title, ready, text, wp, yes, no) => add({ id, cd: 9999, when: (s, c) => (!s.flags[id] && ready(s, c) ? 1 : 0),
     ask(s, c) { s.flags[id] = 1; return { title, art: "port", text: text(s, c), choices: [yes, "Hold the course"] }; },

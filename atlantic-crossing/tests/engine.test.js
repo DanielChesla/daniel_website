@@ -161,7 +161,7 @@ test("a day at sea eats a day's food, and short allowance eats less", () => {
 test("scurvy creeps up without fresh food, and lemons hold it off", () => {
   const run = (lemon) => {
     const s = afloat(44);
-    s.stores.fresh = 0; s.stores.lemon = lemon;
+    s.stores.fresh = 0; s.stores.lemon = lemon; s.cd.hostile = 999; s.animals.pig = 0;
     for (let i = 0; i < 20 && !s.end; i++) { if (s.pending) E.resolve(s, 0); else if (s.stop) E.leaveStop(s); else E.advanceDay(s); }
     return s.scurvy;
   };
@@ -535,4 +535,130 @@ test("a voyage that does not arrive scores nothing for survivors", () => {
   assert.equal(sc.arrived, false);
   assert.equal(sc.alive, 0);
   assert.equal(sc.total, 0);
+});
+
+// ---------- victuals: want, fishing and trade ----------
+// Keep every chance event away, so a day at sea changes only what the daily rules change.
+function quiet(s) { E.events.forEach((e) => { s.cd[e.id] = 9999; }); s.cd.storm = 9999; return s; }
+const food = (s) => s.stores.biscuit + s.stores.meat + s.stores.peas + s.stores.cheese + s.stores.fresh + s.stores.catch;
+
+test("stores waste as well as being eaten once the ship is a fortnight out", () => {
+  const lossOn = (day) => {
+    const s = quiet(afloat(91));
+    s.day = day; s.stores.biscuit = 1000000;
+    E.advanceDay(s);
+    return 1000000 - s.stores.biscuit;
+  };
+  assert.ok(lossOn(5) < 500, "early on, bread goes only as fast as it is eaten");
+  assert.ok(lossOn(30) > 3000, "later some of it spoils every day");
+  const s = quiet(afloat(91));
+  s.day = 14;
+  E.advanceDay(s);
+  assert.ok(s.log.some((l) => /stores will waste/.test(l.t)), "the steward gives warning of it");
+});
+
+test("a shoal fills the lines for a day or two", () => {
+  const s = afloat(92);
+  s.day = 10; s.wx.str = 1;
+  const plain = E.fishYield(s, 5);
+  const shoal = E.events.find((e) => e.id === "shoal");
+  assert.ok(shoal.when(s, E.ctx(s)) > 0);
+  shoal.news(s, E.ctx(s));
+  assert.match(s.log[s.log.length - 1].t, /Lines put over today or tomorrow/);
+  assert.equal(E.fishRun(s), true);
+  assert.ok(E.fishYield(s, 5) >= plain * 3.5, "four times the catch while it lasts");
+  s.day = 12;
+  assert.equal(E.fishRun(s), false, "and then they are gone");
+});
+
+test("a good dinner of fresh fish holds the scurvy off, and short allowance brings it on faster", () => {
+  const after = (set) => { const s = quiet(afloat(93)); s.day = 20; s.stores.fresh = 0; s.stores.lemon = 0; s.animals.pig = 0; s.scurvy = 20; set(s); E.advanceDay(s); return s.scurvy; };
+  assert.equal(after(() => {}), 21, "a day nearer the scurvy on salt provisions");
+  assert.equal(after((s) => { s.stores.catch = E.people(s) * 2; }), 19, "a day further from it on fresh fish");
+  assert.equal(after((s) => { s.stores.catch = E.people(s) * 0.2; }), 21, "a taste of fish is not enough");
+  assert.equal(after((s) => { s.rations = "short"; }), 21.5, "and it comes on faster in ill-fed people");
+});
+
+test("a great catch can be salted down to keep", () => {
+  const s = afloat(94);
+  s.day = 12; s.stores.catch = 800;
+  const meat = s.stores.meat;
+  assert.ok(E.ask(s, "greatCatch"));
+  E.resolve(s, 0);
+  assert.equal(s.stores.catch, 0);
+  assert.ok(s.stores.meat >= meat + 500, "most of it goes into the casks");
+});
+
+test("victuals can be had from other ships for spares, for silver or for the freight", () => {
+  let s = afloat(95);
+  s.day = 12; s.items.sailcloth = 2; s.items.cordage = 0; s.items.timber = 0; s.items.powder = 0;
+  let before = food(s);
+  assert.ok(E.ask(s, "barter"));
+  assert.match(s.pending.choices[0], /^Trade a bolt of sailcloth/);
+  E.resolve(s, 0);
+  assert.equal(s.items.sailcloth, 1);
+  assert.ok(food(s) >= before + E.people(s) * 6, "a week's victuals for a bolt of canvas");
+
+  s = afloat(95);
+  s.day = 12; s.items.sailcloth = 0; s.items.cordage = 0; s.items.timber = 0; s.items.powder = 0; s.cash = 100;
+  before = food(s);
+  assert.ok(E.ask(s, "barter"));
+  assert.match(s.pending.choices[0], /^Buy what he will sell for silver/);
+  E.resolve(s, 0);
+  assert.ok(s.cash < 100 && food(s) > before, "with no spares it costs silver");
+
+  s = afloat(95);
+  s.day = 12; s.cargo = [{ what: "casks of wine", tons: 5, fee: 60, intact: true }];
+  before = food(s);
+  assert.ok(E.ask(s, "freightForFood"));
+  E.resolve(s, 0);
+  assert.equal(s.cargo[0].intact, false, "the freight is gone, and will be counted against the reckoning");
+  assert.ok(food(s) >= before + E.people(s) * 12);
+  s.cargo = [];
+  assert.equal(E.ask(s, "freightForFood"), false, "no freight, no bargain");
+});
+
+test("food events wait on want: a day's fishing is offered only when the stores will not last", () => {
+  const s = afloat(96);
+  s.day = 20; s.wx.str = 1; s.pos = { lat: 45, lon: -30 }; // mid-ocean
+  const fishDay = E.events.find((e) => e.id === "fishDay"), farSail = E.events.find((e) => e.id === "farSail");
+  s.stores.biscuit = E.people(s) * 400; // bread for a year
+  assert.equal(E.shortOfFood(s), false);
+  assert.equal(fishDay.when(s, E.ctx(s)), 0);
+  ["biscuit", "meat", "peas", "cheese", "fresh"].forEach((k) => { s.stores[k] = E.people(s); }); // and now for five days
+  assert.equal(E.shortOfFood(s), true);
+  assert.ok(fishDay.when(s, E.ctx(s)) > 0 && farSail.when(s, E.ctx(s)) > 0);
+  const before = food(s);
+  assert.ok(E.ask(s, "fishDay"));
+  E.resolve(s, 0);
+  assert.equal(s.delay, 1, "lying to costs a day");
+  assert.ok(food(s) > before, "and brings in fish");
+  s.items.tackle = 0;
+  assert.equal(fishDay.when(s, E.ctx(s)), 0, "there is no fishing without lines");
+  assert.ok(E.events.find((e) => e.id === "makeLines").when(s, E.ctx(s)) > 0, "but hooks can be made");
+});
+
+test("running down to a strange sail costs a day, and she is not always honest", () => {
+  const met = new Set();
+  for (let seed = 1; seed <= 80; seed++) {
+    const s = afloat(seed);
+    s.day = 15;
+    assert.ok(E.ask(s, "farSail"));
+    const before = food(s);
+    E.resolve(s, 0);
+    assert.equal(s.delay, 1);
+    met.add(s.pending && s.pending.id === "hostile" ? "rover" : food(s) > before ? "trader" : "gone");
+  }
+  assert.deepEqual([...met].sort(), ["gone", "rover", "trader"]);
+});
+
+test("a great fish can carry away a set of lines", () => {
+  const s = afloat(97);
+  s.day = 9; s.items.tackle = 2; s.flags.lastFished = 9;
+  const ev = E.events.find((e) => e.id === "linesLost");
+  assert.ok(ev.when(s, E.ctx(s)) > 0);
+  ev.news(s, E.ctx(s));
+  assert.equal(s.items.tackle, E.hasSkill(s, "blacksmith") ? 2 : 1);
+  s.flags.lastFished = 2;
+  assert.equal(ev.when(s, E.ctx(s)), 0, "only when the lines have been out");
 });

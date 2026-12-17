@@ -99,6 +99,9 @@ test.describe("Atlantic Crossing", () => {
     await page.keyboard.press("Escape");
     await expect(t("ac-entry-div-1")).toHaveCount(0);
     await expect(t("ac-day-span-1")).toHaveText("0");
+    // fishing is greyed out before the ship is at sea, and says why
+    await expect(t("ac-fish-button-1")).toBeDisabled();
+    await expect(t("ac-fish-why-span-1")).toContainText("Not until the ship is at sea");
     const embarked = +(await t("ac-passengers-span-1").innerText());
     expect(embarked).toBeGreaterThanOrEqual(20);
 

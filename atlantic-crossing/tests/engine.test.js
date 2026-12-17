@@ -268,8 +268,12 @@ test("fishing needs lines and a quiet day, and the Banks are richest", () => {
   assert.equal(E.canFish(s), false, "once a day");
   s.fished = false; s.wx.str = 3;
   assert.equal(E.canFish(s), false, "not in a strong wind");
+  assert.match(E.fishWhy(s), /Too much wind/);
+  s.wx.str = 2;
+  assert.equal(E.canFish(s), true, "a fresh breeze is not too much");
   s.wx.str = 1; s.items.tackle = 0;
   assert.equal(E.canFish(s), false, "not without lines");
+  assert.match(E.fishWhy(s), /no fishing lines/);
 });
 
 test("every decision is well formed and every choice can be taken", () => {

@@ -866,7 +866,16 @@
   };
 
   // ---------- fishing ----------
-  E.canFish = (s) => s.phase === "voyage" && !s.pending && !s.stop && !s.end && !s.fished && s.items.tackle > 0 && s.wx.str <= 1 && s.day > 0;
+  // Why the lines cannot go out just now; an empty string means they can.
+  E.fishWhy = (s) => {
+    if (s.phase !== "voyage" || s.pending || s.stop || s.end) return "Not now.";
+    if (!(s.items.tackle > 0)) return "There are no fishing lines aboard.";
+    if (s.day < 1) return "Not until the ship is at sea.";
+    if (s.fished) return "The lines have been out already today.";
+    if (s.wx.str > 2) return "Too much wind to fish: " + D.WIND_NAMES[s.wx.str].toLowerCase() + ".";
+    return "";
+  };
+  E.canFish = (s) => !E.fishWhy(s);
   E.fishYield = (s, hooks) => {
     const c = E.ctx(s);
     let pd = hooks * c.reg.rich * (1 + 0.25 * (s.items.tackle - 1)) * 0.55;

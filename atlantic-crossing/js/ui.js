@@ -88,7 +88,7 @@
       <li><strong>Money.</strong> Passage money, a loan and freight carried for merchants all pay for stores. The loan comes back out of your score, with a quarter added.</li>
       <li><strong>Stores.</strong> Food of several kinds keeps people healthier than biscuit alone. Fresh food spoils in weeks, water goes foul, beer lasts. Ask the master what he would carry; he is usually about right.</li></ul>
       <h3>At sea</h3>
-      <ul><li>Each day's entry in the log is shown as it is written. <kbd>Space</kbd> puts it away and sails the next day; <kbd>Esc</kbd> puts it away and keeps the deck, so you can change sail or allowance first. Number keys choose; <kbd>Enter</kbd> takes the marked choice.</li>
+      <ul><li>Each day's entry in the log is shown as it is written, with your own note on the company's temper, the stores and what to do next. Decisions are entered with what you chose and what came of it; some come back days later. <kbd>Space</kbd> puts it away and sails the next day; <kbd>Esc</kbd> puts it away and keeps the deck, so you can change sail or allowance first. Number keys choose; <kbd>Enter</kbd> takes the marked choice.</li>
       <li><strong>Sail:</strong> easy sail is slow and safe; pressing on is fast and breaks things in heavy weather.</li>
       <li><strong>Allowance:</strong> cutting it stretches the stores and costs health and temper.</li>
       <li><strong>Fishing:</strong> with lines aboard you may fish once a day, in anything up to a fresh breeze. When you cannot, the reason is shown beside the button. Press <kbd>Space</kbd> or click as a fish takes the hook.</li>

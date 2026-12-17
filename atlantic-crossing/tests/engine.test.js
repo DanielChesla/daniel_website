@@ -372,6 +372,79 @@ test("the score counts survivors first, multiplies for difficulty and doubles un
   assert.equal(sc.grade, "A crossing to be spoken of for years");
 });
 
+test("a decision is written in the log with what was chosen and what came of it", () => {
+  const s = afloat(41);
+  s.day = 20; s.wx = { str: 2, dir: "fair", temp: 0, rain: false, hurricane: false };
+  assert.ok(E.ask(s, "distress"));
+  const added = E.resolve(s, 0);
+  assert.equal(added[0].k, "decision");
+  assert.equal(added[0].t, "A ship in distress. I chose to spare them a week of bread and water.");
+  const last = added[added.length - 1];
+  assert.equal(last.k, "upshot");
+  assert.match(last.t, /^What came of it: it cost about .* of victuals and drink; the company likes it well enough\.$/);
+});
+
+test("each day's entry reflects on temper, the allowance and what to do next", () => {
+  const s = afloat(42);
+  s.cd.storm = 999;
+  let notes = 0;
+  for (let i = 0; i < 12 && !s.end; i++) {
+    if (s.pending) { E.resolve(s, 0); continue; }
+    if (s.stop) { E.leaveStop(s); continue; }
+    const added = E.advanceDay(s);
+    const note = added.find((l) => l.k === "note");
+    if (s.pending) { assert.equal(note, undefined, "no reflection while a decision waits"); continue; }
+    assert.ok(note, "a reflection on day " + s.day);
+    assert.match(note.t, /full allowance/);
+    assert.match(note.t, /\d+ days/);
+    assert.ok(note.t.split(". ").length >= 3, "three sentences or more: " + note.t);
+    notes++;
+  }
+  assert.ok(notes >= 8);
+  // the thought for tomorrow follows the state of things
+  s.pending = null; s.stop = null;
+  s.rations = "full"; ["biscuit", "meat", "peas", "cheese", "fresh", "catch"].forEach((k) => { s.stores[k] = k === "biscuit" ? E.people(s) * 5 : 0; });
+  assert.match(E.reflect(s), /not enough|short\./);
+  assert.match(E.reflect(s), /shorten the allowance/);
+  s.morale = 10;
+  assert.match(E.reflect(s), /mutiny|telling/);
+});
+
+test("castaways taken aboard come back in the log some days later, for good or ill", () => {
+  const kinds = {};
+  for (let seed = 1; seed <= 60; seed++) {
+    const s = afloat(seed);
+    s.day = 15; s.cd.storm = 9999;
+    assert.ok(E.ask(s, "castaways"));
+    const crew = s.crew.n, people = E.people(s);
+    const added = E.resolve(s, 0);
+    assert.equal(added[0].t, "Castaways. I chose to take them all aboard.");
+    const f = s.flags.castaways;
+    kinds[f.kind] = 1;
+    assert.equal(E.people(s), people + f.n);
+    if (f.kind === "surgeon") { assert.ok(E.skilled(s, "surgeon")); assert.equal(s.crew.n, crew + f.n - 1); }
+    else assert.equal(s.crew.n, crew + f.n);
+    if (f.kind === "fever") assert.ok(s.crew.sick.fever >= 2);
+    assert.match(added[added.length - 1].t, /^What came of it: we are (\w+) more aboard/);
+    const ev = E.events.find((e) => e.id === "castawaysAfter");
+    assert.equal(ev.when(s, E.ctx(s)), 0, "not yet");
+    s.day += 4;
+    assert.equal(ev.when(s, E.ctx(s)), 1);
+    ev.news(s, E.ctx(s));
+    assert.match(s.log[s.log.length - 1].t, /since I chose to take the castaways aboard/);
+    assert.equal(ev.when(s, E.ctx(s)), 0, "only once");
+    assert.ok(E.sickTotal(s.crew) <= s.crew.n);
+  }
+  assert.deepEqual(Object.keys(kinds).sort(), ["crowd", "fever", "hands", "surgeon"].filter((k) => kinds[k]).sort());
+  assert.ok(kinds.fever && kinds.hands && kinds.surgeon, "the outcomes vary: " + Object.keys(kinds));
+  // leaving them is remembered too
+  const s = afloat(3);
+  s.day = 15; E.ask(s, "castaways"); const m = s.morale; E.resolve(s, 2);
+  assert.ok(s.morale < m);
+  s.day += 4; E.events.find((e) => e.id === "castawaysAfter").news(s, E.ctx(s));
+  assert.match(s.log[s.log.length - 1].t, /I chose to leave the men in the boat/);
+});
+
 test("a voyage that does not arrive scores nothing for survivors", () => {
   const s = afloat(32);
   E.finish(s, "foundered", "She went down.");

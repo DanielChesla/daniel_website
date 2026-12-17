@@ -163,6 +163,11 @@ kbd { font: 600 .78em var(--body); border: 1px solid var(--sepia); border-radius
 .entries { min-height: 96px; }
 .entries p { margin: 0 0 10px; font-size: 21px; }
 .entries p.k-day { color: var(--sepia); }
+.entries p.k-note { font-style: italic; font-size: 19px; }
+.entries p.k-decision { font-weight: 600; }
+.entries p.k-upshot { border-left: 3px solid var(--sepia); padding-left: 10px; }
+.log .k-note { font-style: italic; font-size: 16px; color: #5a452c; }
+.log .k-decision { font-weight: 600; }
 .entries p.k-bad { border-left: 3px solid var(--red); padding-left: 10px; }
 .entries p.k-good, .entries p.k-birth { border-left: 3px solid var(--green); padding-left: 10px; }
 .entries p.k-death { border-left: 3px solid var(--ink); padding-left: 10px; font-weight: 600; }

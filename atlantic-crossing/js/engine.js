@@ -707,6 +707,88 @@
     return E.finish(s, "arrived", text, where);
   };
 
+  // ---------- the leader's own journal ----------
+  const foodTotal = (s) => { const st = s.stores; return st.biscuit + st.meat + st.peas + st.cheese + st.fresh + st.catch; };
+  E.foodDays = (s) => Math.floor(foodTotal(s) / Math.max(1, E.people(s) * { full: 1, short: 0.66, starve: 0.4 }[s.rations]));
+  E.drinkDays = (s) => Math.floor((s.stores.beer + s.stores.water) / Math.max(1, E.people(s) * { full: 1, short: 0.75, starve: 0.5 }[s.rations]));
+  E.daysToGo = (s) => Math.ceil(Math.max(0, E.remaining(s)) / (s.day > 5 ? clamp(s.run / s.day, 45, 110) : 75));
+  const moraleBand = (s) => (s.morale >= 72 ? 0 : s.morale >= 50 ? 1 : s.morale >= 32 ? 2 : s.morale >= 18 ? 3 : 4);
+  // A few sentences each day: the temper of the company, the allowance and the stores, and what to do next.
+  E.reflect = (s) => {
+    const band = moraleBand(s), dm = s.morale - (s.prevMorale == null ? s.morale : s.prevMorale);
+    const temper = pick([
+      ["The company is in good heart.", "Spirits are high between decks; there was singing at the evening meal.", "The people are cheerful and willing."],
+      ["The company is steady enough.", "The people keep their temper and their patience.", "No complaint worth the name today."],
+      ["Spirits are low, and there is grumbling at every mess.", "The people are sullen and slow to answer.", "There is more muttering than talk between decks."],
+      ["The temper of the company is ugly. Men fall silent when I pass.", "There is open complaint now, and it is aimed at me.", "I do not like the looks I am given on deck."],
+      ["The company is close to mutiny. I keep the arms chest locked and the master near me.", "They are no longer asking; they are telling. It cannot go on so."],
+    ][band]) + (dm >= 4 ? " The mood is better than it was yesterday." : dm <= -4 ? " The mood is worse than it was yesterday." : "");
+    const fd = E.foodDays(s), dd = E.drinkDays(s), go = E.daysToGo(s), least = Math.min(fd, dd);
+    const allow = { full: "On the full allowance", short: "On short allowance", starve: "On the barest allowance" }[s.rations];
+    const verdict = least < go ? ", which is not enough." : least < go * 1.1 ? ", which is close." : ".";
+    const victuals = go <= 2 ? allow + " there is food for about " + fd + " days and drink for " + dd + "; the land should be very near."
+      : pick([
+        allow + " there is food for about " + fd + " days and drink for " + dd + "; I reckon " + go + " days yet to run" + verdict,
+        "The steward counts " + fd + " days of victuals and " + dd + " of drink " + allow.toLowerCase().replace("on ", "at ") + ", against some " + go + " days still to sail" + verdict,
+        "I make it " + go + " days more to the land. " + allow + " the food will last about " + fd + " days and the casks " + dd + (least < go ? ", so we are short." : least < go * 1.1 ? ", so there is little to spare." : "."),
+      ]);
+    const sickN = E.sickCount(s, true), ppl = E.people(s);
+    let next;
+    if (s.ship.leak >= 3 || s.ship.hull < 50) next = "The ship herself is my first care: she is making water, and I will carry easy sail until she is tighter.";
+    else if (s.ship.rig < 50) next = "Her rigging is in a poor way. I will not press her until it has been knotted and spliced.";
+    else if (least < go && s.rations === "full") next = "I must shorten the allowance soon, or we shall be chewing leather before we see land.";
+    else if (least < go) next = "Even so the stores will not see us in. The lines must go out whenever the weather allows, and every drop of rain be caught.";
+    else if (s.rations !== "full" && least > go * 1.4) next = "The stores would bear the full allowance again, and the people would be the better for it.";
+    else if (s.scurvy > 25 && s.stores.lemon <= 0 && s.stores.fresh <= 0) next = "The scurvy is showing itself: sore gums, and old wounds opening. Nothing answers it but fresh food, so we must fish, or find an island.";
+    else if (sickN > ppl * 0.15) next = "So many are sick that I think of little else. They must be kept dry and apart, and fed the best we have.";
+    else if (band >= 3) next = "I must mend their temper before it mends itself at my cost: a full allowance, a fair hearing, or a few days of fair wind.";
+    else if (s.calms >= 2) next = "We lie becalmed and eat our stores to no purpose. There is nothing to do but wait, and put the lines over the side.";
+    else if (s.foul >= 3) next = "The wind has been in our teeth for days. The master says it must veer, and I have nothing better than his word.";
+    else if (go <= 6) next = "The land cannot be far. I have asked the master to double the lookouts and keep the lead going.";
+    else if (s.sail === "press" && s.wx.str >= 3) next = "We carry a great deal of sail for this weather. I will have it eased if the wind hardens.";
+    else if (s.sail === "easy" && s.wx.str <= 2 && s.ship.hull > 70) next = "We are under easy sail in a kind wind. I think she would bear more.";
+    else {
+      const part = s.total0 ? s.run / s.total0 : 0;
+      const where = part < 0.2 ? "We are barely clear of the land, and the long part is all before us." : part < 0.45 ? "The master reckons us not yet half way over." : part < 0.6 ? "The master reckons us about half way over, as near as he can tell." : "The master reckons the greater part of the ocean is behind us.";
+      const plain = ["For now there is nothing to do but hold the course.", "I mean to keep on as we are.", "If this wind holds we shall make a good week of it.", "Tomorrow the same again, God willing.", where,
+        "I will go the rounds between decks tomorrow and hear what is said.", "The stores should be looked over again before the week is out.", "I have nothing to alter, and am glad of it.",
+        E.fishWhy(s) === "The lines have been out already today." || s.items.tackle > 0 ? "When the weather serves, the lines should go over the side; fresh fish is worth more than its weight." : "I wish now that I had bought fishing lines."];
+      do { next = pick(plain); } while (next === s.lastThought);
+      s.lastThought = next;
+    }
+    return temper + " " + victuals + " " + next;
+  };
+  // The state a decision can change, taken before and after, so the log can say what came of it.
+  const snap = (s) => ({ morale: s.morale, people: E.people(s), dead: E.units(s).reduce((a, u) => a + u.dead, 0), sick: E.sickCount(s, true), hull: s.ship.hull, rig: s.ship.rig, food: foodTotal(s), drink: s.stores.beer + s.stores.water, cash: s.cash, day: s.day, delay: s.delay });
+  const upshot = (s, a) => {
+    const numWord = (n) => E._h.numWord(n).toLowerCase();
+    const b = snap(s), parts = [], ppl = Math.max(1, b.people);
+    const dead = b.dead - a.dead, more = b.people - a.people + dead, sick = b.sick - a.sick;
+    if (dead > 0) parts.push(dead === 1 ? "one of our people is dead by it" : numWord(dead) + " of our people are dead by it");
+    if (more > 0) parts.push("we are " + numWord(more) + " more aboard");
+    if (sick > 0) parts.push(sick === 1 ? "one more is sick or hurt" : numWord(sick) + " more are sick or hurt");
+    else if (sick < 0 && !dead) parts.push("the sick are fewer");
+    const hull = b.hull - a.hull, rig = b.rig - a.rig;
+    if (hull <= -3 || rig <= -3) parts.push("the ship has taken hurt in her " + (hull <= -3 && rig <= -3 ? "hull and rigging" : hull <= -3 ? "hull" : "rigging"));
+    else if (hull >= 3 || rig >= 3) parts.push("the ship is the sounder for it");
+    const days = (x) => { const n = Math.max(1, Math.round(Math.abs(x) / ppl)); return n === 1 ? "a day" : numWord(n) + " days"; };
+    const food = b.food - a.food, drink = b.drink - a.drink;
+    const fLost = food <= -ppl * 0.5, dLost = drink <= -ppl * 0.5;
+    if (fLost && dLost) parts.push("it cost about " + days(Math.min(food, drink)) + " of victuals and drink");
+    else if (fLost) parts.push("it cost about " + days(food) + " of victuals");
+    else if (dLost) parts.push("it cost about " + days(drink) + " of drink");
+    if (food >= ppl * 0.5) parts.push("the victuals are the better by about " + days(food));
+    if (drink >= ppl * 0.5) parts.push("the casks are the better by about " + days(drink));
+    const cash = b.cash - a.cash;
+    if (cash < 0) parts.push("£" + -cash + " is gone from the chest"); else if (cash > 0) parts.push("the chest is £" + cash + " the heavier");
+    const lost = b.day - a.day + Math.max(0, b.delay - a.delay);
+    if (lost > 0) parts.push("it has cost us " + (lost === 1 ? "a day" : numWord(lost) + " days"));
+    const m = b.morale - a.morale;
+    if (m >= 8) parts.push("the company is much the better pleased"); else if (m >= 2) parts.push("the company likes it well enough");
+    else if (m <= -8) parts.push("the company takes it very ill"); else if (m <= -2) parts.push("the company likes it ill");
+    return parts.length ? "What came of it: " + parts.join("; ") + "." : ""; // nothing measurable: the event's own account stands
+  };
+
   const daySummary = (s, c, nm) => {
     const w = D.WIND_NAMES[s.wx.str];
     const wind = s.wx.str === 0 ? "Calm." : w + ", " + windFrom(c, s.wx.dir) + (s.wx.dir === "fair" ? " and fair." : s.wx.dir === "foul" ? " and foul." : ".");
@@ -781,6 +863,8 @@
       else if (s.path.length === 0) E.arrive(s);
       else randomEvent(s, c);
     }
+    if (!s.end && !s.pending) log(s, E.reflect(s), "note");
+    s.prevMorale = s.morale;
     return s.log.slice(mark);
   };
 
@@ -830,7 +914,12 @@
     const mark = s.log.length;
     const p = s.pending, ev = findEvent(p.id);
     s.pending = null;
+    const before = snap(s);
+    log(s, p.title + ". I chose to " + lc(p.choices[i] || p.choices[0]) + ".", "decision");
+    s.stats.decisions = (s.stats.decisions || 0) + 1;
     ev.answer(s, i, p.data);
+    const came = s.end ? "" : upshot(s, before);
+    if (came) log(s, came, "upshot");
     if (!s.end) checkEnd(s);
     if (!s.end && !s.pending && s.phase === "voyage" && !s.stop && s.path.length === 0) E.arrive(s);
     return s.log.slice(mark);
@@ -1006,7 +1095,7 @@
     return { lines, after, sub, mult, total, alive, share, grade, arrived, debt };
   };
 
-  E._h = { D, rf, ri, pick, chance, clamp, binom, shuffle, byId, numWord, lower, log, addMorale, damage, loseStore, kill, killRandom, hurtRandom, sickTotal, spend, sail, nextDate, dist };
+  E._h = { D, rf, ri, pick, chance, clamp, binom, shuffle, byId, numWord, lower, lc, firstName, emptySick, log, addMorale, damage, loseStore, kill, killRandom, hurtRandom, sickTotal, spend, sail, nextDate, dist };
 
   if (NODE) module.exports = E;
   else (root.AC = root.AC || {}).ENGINE = E;

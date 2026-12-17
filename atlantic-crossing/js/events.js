@@ -399,9 +399,9 @@
       if (i === 0) { s.navOff *= 0.35; s.navErr = s.navErr * 0.35 + 5; addMorale(s, 1); log(s, "The two masters compared their reckonings across the water. " + (Math.abs(s.navOff) > 10 ? "They differed by a good many leagues, and ours has amended his." : "They agreed tolerably well, which is a comfort."), "good"); }
       else if (i === 1) {
         if (s.cash < data.cost) { log(s, "They would sell, but you have not the money.", "event"); return; }
-        s.cash -= data.cost; const p = E.people(s);
-        if (data.banks) { s.stores.catch += p * 3; s.stores.meat += p * 4; addMorale(s, 3); log(s, "For £" + data.cost + " the fishermen filled the boat with cod. Fresh fish for three days, and the rest split and salted down.", "good"); }
-        else { s.stores.biscuit += p * 4; s.stores.meat += p * 3; addMorale(s, 1); log(s, "For £" + data.cost + " her master spared bread and meat enough for a week. He did not sell cheap.", "good"); }
+        s.cash -= data.cost; const b = bargain(), p = E.people(s) * b.k;
+        if (data.banks) { s.stores.catch += p * 3; s.stores.meat += p * 4; addMorale(s, 3); log(s, "For £" + data.cost + " the fishermen filled the boat with cod. Fresh fish for three days, and the rest split and salted down." + b.note, b.k === 1 ? "good" : "event"); }
+        else { s.stores.biscuit += p * 4; s.stores.meat += p * 3; addMorale(s, 1); log(s, "For £" + data.cost + " her master spared bread and meat enough for a week. He did not sell cheap." + b.note, b.k === 1 ? "good" : "event"); }
       } else log(s, "Spoke a passing ship, gave her the news, and parted with three cheers.", "event");
     } });
   add({ id: "distress", cd: 9999, when: (s, c) => (s.day > 12 && c.region !== "channel" ? 0.006 : 0),
@@ -1123,13 +1123,13 @@
         choices: has ? ["Trade " + w[1] + " for a week's victuals", "Keep the spares and offer silver (£" + cost + ")", "Wish him well and sail on"] : ["Buy what he will sell for silver (£" + cost + ")", "Offer him beer for bread, cask for cask", "Wish him well and sail on"] };
     },
     answer(s, i, d) {
-      const p = E.people(s);
-      const silver = () => { if (s.cash < d.cost) { log(s, "He would have sold, but there is not £" + d.cost + " in the chest. He was sorry for it, and made sail.", "event"); return; } s.cash -= d.cost; s.stores.biscuit += p * 2.5; s.stores.meat += p * 1.5; log(s, "For £" + d.cost + " he sent across four days of bread and fish. It is three times the London price, and I paid it gladly.", "good"); };
+      const b = bargain(), q = E.people(s), p = q * b.k;
+      const silver = () => { if (s.cash < d.cost) { log(s, "He would have sold, but there is not £" + d.cost + " in the chest. He was sorry for it, and made sail.", "event"); return; } s.cash -= d.cost; s.stores.biscuit += p * 2.5; s.stores.meat += p * 1.5; log(s, "For £" + d.cost + " he sent across four days of bread and fish. It is three times the London price, and I paid it gladly." + b.note, b.k === 1 ? "good" : "event"); };
       if (i === 2) { log(s, "We had nothing for him, or chose to have nothing, and he bore away to try the next sail.", "event"); return; }
-      if (d.has && i === 0) { s.items[d.w] = Math.max(0, s.items[d.w] - 1); s.stores.biscuit += p * 4; s.stores.meat += p * 3; addMorale(s, 2); log(s, "The boat took across " + d.what + " and came back loaded to the thwarts: a week's victuals for the whole company. Both masters thought they had the better of it.", "good"); }
+      if (d.has && i === 0) { s.items[d.w] = Math.max(0, s.items[d.w] - 1); s.stores.biscuit += p * 4; s.stores.meat += p * 3; addMorale(s, 2); log(s, "The boat took across " + d.what + " and came back loaded to the thwarts: a week's victuals for the whole company. Both masters thought they had the better of it." + b.note, b.k === 1 ? "good" : "event"); }
       else if (d.has || i === 0) silver();
-      else if (s.stores.beer < p * 6) log(s, "He would have taken beer, but when the casks were counted there was none that could be spared.", "event");
-      else { s.stores.beer -= p * 3; s.stores.biscuit += p * 3; log(s, "Three days of our beer went across and three days of his bread came back. We shall be drier and better fed.", "event"); }
+      else if (s.stores.beer < q * 6) log(s, "He would have taken beer, but when the casks were counted there was none that could be spared.", "event");
+      else { s.stores.beer -= q * 3; s.stores.biscuit += p * 3; log(s, "Three days of our beer went across and three days of his bread came back. We shall be drier and better fed." + b.note, "event"); }
     } });
 
   opt({ id: "fruitBoat", cd: 20, when: (s, c) => (["iberian", "horse", "trades", "caribbean", "bermuda"].includes(c.region) && s.day > 4 ? 0.035 : 0),
@@ -1141,12 +1141,12 @@
     },
     answer(s, i, d) {
       if (i === 3) { log(s, "We bought nothing. She dropped astern with her oranges, and the people watched her out of sight.", "event"); return; }
-      const cost = i === 0 ? d.a : i === 1 ? d.b : d.a + d.b, p = E.people(s);
+      const cost = i === 0 ? d.a : i === 1 ? d.b : d.a + d.b, b = bargain(), p = E.people(s) * b.k;
       if (s.cash < cost) { log(s, "Her master would not give credit to a ship he will never see again, and there is not £" + cost + " in the chest.", "event"); return; }
       s.cash -= cost;
       if (i !== 1) { s.age.fresh = s.age.fresh * s.stores.fresh / (s.stores.fresh + p * 4); s.stores.fresh += p * 4; s.stores.lemon += p * 8; s.scurvy = Math.max(0, s.scurvy - 6); addMorale(s, 3); }
       if (i !== 0) { s.stores.beer += p * 3; s.cap = Math.max(s.cap, s.stores.beer + s.stores.water); s.animals.goat += 2; addMorale(s, 2); }
-      log(s, "For £" + cost + " we had " + (i === 0 ? "baskets of oranges, lemons and onions" : i === 1 ? "six skins of wine and two goats in milk" : "her fruit, her onions, six skins of wine and two goats in milk") + " swayed aboard." + (i !== 1 ? " There is nothing like it against the scurvy." : " The children will have milk."), "good");
+      log(s, "For £" + cost + " we had " + (i === 0 ? "baskets of oranges, lemons and onions" : i === 1 ? "six skins of wine and two goats in milk" : "her fruit, her onions, six skins of wine and two goats in milk") + " swayed aboard." + (i !== 1 ? " There is nothing like it against the scurvy." : " The children will have milk.") + b.note, b.k === 1 ? "good" : "event");
     } });
 
   opt({ id: "farSail", cd: 15, when: (s, c) => (short(s) && s.day > 8 && c.region !== "channel" ? 0.1 : 0),
@@ -1157,9 +1157,9 @@
       if (i === 1) { log(s, "We held our course and the sail sank below the sea's edge. Nobody will ever know what she had in her bread room.", "event"); return; }
       s.delay += 1;
       const p = E.people(s), r = rf();
-      if (r < 0.12) { log(s, "We ran down to her all day. She let us come within a mile, then hauled her wind, opened her ports and showed us what she was.", "bad"); E.ask(s, "hostile"); return; }
-      if (r < 0.37) { addMorale(s, -2); log(s, "We ran down to her all day. She liked the look of us no better than we might have liked hers, made all sail and was gone by dark. A day thrown away.", "bad"); return; }
-      const cod = r < 0.62, cost = Math.max(2, Math.ceil(p / (cod ? 12 : 6))), pay = Math.min(s.cash, cost), part = pay / cost;
+      if (r < 0.17) { log(s, "We ran down to her all day. She let us come within a mile, then hauled her wind, opened her ports and showed us what she was.", "bad"); E.ask(s, "hostile"); return; }
+      if (r < 0.57) { addMorale(s, -2); log(s, "We ran down to her all day. She liked the look of us no better than we might have liked hers, made all sail and was gone by dark. A day thrown away.", "bad"); return; }
+      const cod = r < 0.78, cost = Math.max(2, Math.ceil(p / (cod ? 12 : 6))), pay = Math.min(s.cash, cost), part = pay / cost;
       s.cash -= pay; s.stores.meat += p * (cod ? 6 : 3) * part; s.stores.biscuit += p * (cod ? 1 : 4) * part; addMorale(s, 3);
       log(s, (cod ? "She proved a West Country fisherman homeward bound with her hold full of salt cod, and glad to sell some of it short of the market." : "She proved an honest trader, and her master sold us bread and meat at a price that showed he knew our need.") + (part < 1 ? " We had only £" + pay + " to give him, and he measured his kindness to it." : " It cost £" + pay + ".") + " The boat made four journeys.", "good");
     } });
@@ -1173,9 +1173,9 @@
         choices: ["Trade the freight for a fortnight's victuals", "Offer him silver instead (£" + cost + ")", "Keep faith with the freighters and sail on"] };
     },
     answer(s, i, d) {
-      const p = E.people(s), cg = s.cargo.find((x) => x.intact && x.what === d.what);
-      if (i === 0 && cg) { cg.intact = false; s.stores.biscuit += p * 8; s.stores.meat += p * 6; addMorale(s, 4); log(s, "The " + d.what + " went over the side into his boats and a fortnight's victuals came back. I have written the merchants a letter that I hope to be alive to deliver. The people do not care whose goods fed them.", "good"); }
-      else if (i === 1) { if (s.cash < d.cost) log(s, "There is not £" + d.cost + " in the chest, and he would not take less.", "event"); else if (chance(0.6)) { s.cash -= d.cost; s.stores.biscuit += p * 3; s.stores.meat += p * 2; log(s, "He grumbled that he could not eat silver, took £" + d.cost + ", and spared five days of bread and meat.", "good"); } else log(s, "He wanted goods and not money, and said so. He kept his bread and we kept our silver.", "event"); }
+      const b = bargain(), p = E.people(s) * b.k, cg = s.cargo.find((x) => x.intact && x.what === d.what);
+      if (i === 0 && cg) { cg.intact = false; s.stores.biscuit += p * 8; s.stores.meat += p * 6; addMorale(s, 4); log(s, "The " + d.what + " went over the side into his boats and a fortnight's victuals came back. I have written the merchants a letter that I hope to be alive to deliver. The people do not care whose goods fed them." + b.note, "good"); }
+      else if (i === 1) { if (s.cash < d.cost) log(s, "There is not £" + d.cost + " in the chest, and he would not take less.", "event"); else if (chance(0.6)) { s.cash -= d.cost; s.stores.biscuit += p * 3; s.stores.meat += p * 2; log(s, "He grumbled that he could not eat silver, took £" + d.cost + ", and spared five days of bread and meat." + b.note, b.k === 1 ? "good" : "event"); } else log(s, "He wanted goods and not money, and said so. He kept his bread and we kept our silver.", "event"); }
       else { addMorale(s, -3); log(s, "I told him the freight was not mine to sell. He thought me a fool and the people think the same, but the merchants shall have their goods.", "event"); }
     } });
 
@@ -1188,7 +1188,7 @@
     },
     answer(s, i, d) {
       const p = E.people(s), give = (b, m) => { s.stores.biscuit = Math.max(0, s.stores.biscuit - p * b); s.stores.meat = Math.max(0, s.stores.meat - p * m); };
-      if (i === 0) { give(4, 3); s.cash += d.price; log(s, "A week of our victuals went across in his boat and £" + d.price + " in pieces of eight came back. It is the best bargain of the voyage, if the wind stays fair.", "event"); }
+      if (i === 0) { const b = bargain(true), got = Math.round(d.price * b.k); give(4, 3); s.cash += got; log(s, "A week of our victuals went across in his boat and £" + got + " in pieces of eight came back." + (b.k === 1 ? " It is the best bargain of the voyage, if the wind stays fair." : b.note), "event"); }
       else if (i === 1) { const half = Math.round(d.price / 2); give(2, 1.5); s.cash += half; log(s, "We sold him half of what he asked and took £" + half + " for it. He would have liked more, and so in a month may we.", "event"); }
       else if (i === 2) { give(3, 0); s.flags.charity = 1; addMorale(s, godly(s) ? 5 : 2); log(s, "I would not sell bread to starving men. Three days of biscuit went across as a gift, and their master stood bareheaded at his rail as we parted.", "good"); }
       else { addMorale(s, godly(s) ? -5 : -2); log(s, "I told him our own need was too great. He looked at our full-fed people along the rail, and said nothing, and filled his sails.", "bad"); }
@@ -1212,6 +1212,169 @@
       const fresh = Math.min(got, p); s.stores.catch += fresh; s.stores.meat += (got - fresh) * 0.8;
       addMorale(s, E.hasType(s, "farmers") && i === 0 ? 1 : 4);
       log(s, (i === 0 ? "The pens were emptied in an afternoon. " : "The butchering was done on the forecastle. ") + "There was fresh meat at every mess, " + daysOf(s, got) + " food in all" + (got > p * 1.2 ? ", and the rest is salted down." : ".") + (i === 0 ? " There will be no milk for the children now, and nothing to breed from when we land." : ""), "good");
+    } });
+
+  // ================= more bargains with other ships =================
+  // A bargain at sea is struck boat to boat between strangers who will never meet again. One in five goes wrong.
+  // k is the share of what was agreed that we actually get; the note says why.
+  const bargain = (coin) => {
+    const r = rf();
+    if (r < 0.8) return { k: 1, note: "" };
+    if (coin) return r < 0.9 ? { k: 0.5, note: " When the purser weighed the coin, half of it was clipped and light." } : { k: 0.3, note: " The silver was counted by lantern light. By daylight most of it is pewter washed over." };
+    if (r < 0.87) return { k: 0.5, note: " When it was counted on our own deck it was half what was agreed, and by then she had filled her sails." };
+    if (r < 0.94) return { k: 0.4, note: " The sea got up before the boat could make her last journeys, and the greater part of it never came across." };
+    return { k: 0.25, note: " What came over the side was not what we were shown: the top of each cask was sound and the rest was sweepings." };
+  };
+  const offCoast = (c) => c.region !== "channel";
+  const drinkShort = (s) => E.drinkDays(s) < E.daysToGo(s) * 1.15 && E.daysToGo(s) > 3;
+
+  opt({ id: "waterShip", cd: 20, when: (s, c) => (drinkShort(s) && s.day > 8 && offCoast(c) ? 0.1 : 0),
+    ask(s, c) {
+      const cost = Math.max(2, Math.ceil(c.people / 15));
+      return { title: "A ship with water to spare", art: "sail", data: { cost },
+        text: "Our casks are lower than the distance allows, and every soul aboard knows it. A " + pick(["Dutch trader", "ship of Plymouth", "Hamburg ship"]) + " watered a week since at the islands and rides deep with it. Her master will spare some, though not for love: he asks £" + cost + " for a week's drink, or the same weight in salt meat.",
+        choices: ["Buy a week's water for £" + cost, "Give salt meat for it, cask for cask", "Trust to the rain and sail on"] };
+    },
+    answer(s, i, d) {
+      const q = E.people(s);
+      if (i === 2) { log(s, "We kept our silver and our meat, and I have ordered every sail and awning rigged to catch what rain may come.", "event"); return; }
+      if (i === 0 && s.cash < d.cost) { log(s, "There is not £" + d.cost + " in the chest, and he would not fill our casks on a promise.", "event"); return; }
+      if (i === 1 && s.stores.meat < q * 4) { log(s, "He would have taken salt meat, but we have not four days of it to give.", "event"); return; }
+      const b = bargain();
+      if (i === 0) s.cash -= d.cost; else s.stores.meat -= q * 4;
+      s.age.water = s.age.water * s.stores.water / (s.stores.water + q * 7 * b.k); s.stores.water += q * 7 * b.k; s.flags.drinkOut = 0; addMorale(s, 2);
+      log(s, (i === 0 ? "For £" + d.cost : "For four days of our salt meat") + " his boats towed across a raft of casks, and ours were filled from them." + b.note, "good");
+    } });
+
+  opt({ id: "thirstyShip", when: (s, c) => (s.day > 10 && offCoast(c) && c.left > 300 && E.drinkDays(s) > E.daysToGo(s) * 1.35 ? 0.015 : 0),
+    ask(s, c) {
+      const price = Math.max(4, Math.ceil(c.people / 6));
+      return { title: "A dry ship", art: "sail", data: { price },
+        text: "A ship of Bristol has borne down on us with her ensign in the shrouds. A sea stove in her water casks ten days ago, and her people are on a pint a day. Her master offers £" + price + " for four days of our water, or a bolt of canvas and a coil of rope out of his stores if we would sooner have those. We have water in hand today. It has not rained this week.",
+        choices: ["Sell her four days' water for £" + price, "Take canvas and cordage for it", "Give her the water and take nothing", "Keep our water"] };
+    },
+    answer(s, i, d) {
+      const q = E.people(s);
+      if (i === 3) { addMorale(s, godly(s) ? -5 : -2); log(s, "I told him that water is the one thing I will not sell at sea. He said he hoped I might never need to ask for it, and bore away.", "bad"); return; }
+      s.stores.water = Math.max(0, s.stores.water - q * 4);
+      if (i === 0) { const b = bargain(true), got = Math.round(d.price * b.k); s.cash += got; log(s, "Four days of our water went across and £" + got + " came back." + b.note, "event"); }
+      else if (i === 1) { const b = bargain(); if (b.k === 1) { s.items.sailcloth++; s.items.cordage++; } else if (b.k >= 0.4) s.items.cordage++; log(s, "Four days of our water went across. " + (b.k === 1 ? "A bolt of sound canvas and a coil of new rope came back, which may be worth more to us than silver before we are done." : b.k >= 0.4 ? "A coil of rope came back, and a bolt of canvas so rotten that the sailmaker put his thumb through it." : "What came back was a bolt of rotten canvas and a coil of rope that parted in the hand."), b.k === 1 ? "good" : "event"); }
+      else { s.flags.charity = 1; addMorale(s, godly(s) ? 5 : 3); log(s, "I would take nothing for water from thirsty men. Their boat's crew drank from the bucket before they would row back.", "good"); }
+    } });
+
+  opt({ id: "chandlerShip", cd: 25, when: (s, c) => (s.day > 8 && offCoast(c) ? 0.012 + (s.ship.rig < 60 || s.ship.hull < 60 || s.items.tackle <= 0 || s.ship.pumpBroken ? 0.03 : 0) : 0),
+    ask: (s) => ({ title: "A floating chandler", art: "sail",
+      text: "A broad Dutch fly-boat has spoken us. She is bound to the fishery with ship's stores to sell to the fleet there, and her master sees no reason not to begin with us. He has canvas, cordage, plank, pump leathers, hooks and line, all at prices that would be robbery on any quay in England. " + (s.ship.rig < 60 || s.ship.hull < 60 ? "Our own ship has need of some of it." : "We are not in great need, today."),
+      choices: ["Buy sailcloth and cordage (£9)", "Buy timber and pump gear (£9)", "Buy fishing lines and hooks (£4)", "Buy nothing"] }),
+    answer(s, i) {
+      if (i === 3) { log(s, "We bought nothing of the Dutchman. He wished us a dry passage in tolerable English and went on to find needier ships.", "event"); return; }
+      const cost = i === 2 ? 4 : 9;
+      if (s.cash < cost) { log(s, "The Dutchman's prices were beyond what is left in the chest, and he does not sell on trust.", "event"); return; }
+      s.cash -= cost;
+      const b = bargain(), n = b.k === 1 ? 2 : 1, bad = b.k < 0.4;
+      if (bad) { log(s, "£" + cost + " went across to the Dutchman." + b.note + " There is nothing in it we can use.", "bad"); return; }
+      if (i === 0) { s.items.sailcloth += n; s.items.cordage += n; } else if (i === 1) { s.items.timber += n; s.items.pump += 1; } else s.items.tackle = Math.min(3, s.items.tackle + n);
+      log(s, "For £" + cost + " we had " + (i === 0 ? (n === 2 ? "two bolts of canvas and two coils of rope" : "a bolt of canvas and a coil of rope") : i === 1 ? (n === 2 ? "two loads of plank and spars and a set of pump leathers" : "a load of plank and a set of pump leathers") : (n === 2 ? "two sets of lines and hooks" : "a set of lines and hooks")) + " from the Dutchman." + (n === 1 ? " It was half what was agreed, and he was under way before we had counted it." : ""), n === 2 ? "good" : "event");
+    } });
+
+  opt({ id: "armsBuyer", when: (s, c) => (s.day > 6 && offCoast(c) && s.items.musket >= 12 ? 0.015 : 0),
+    ask(s) {
+      return { title: "A buyer for the muskets", art: "sail",
+        text: "A small ship bound for the Newfoundland plantation has hailed us. She was chased by a rover off the Soundings and has not ten firelocks aboard that will fire. Her master has seen our people at drill and asks whether we would part with ten muskets and a barrel of powder. He offers £14, or a week's bread and fish if we would sooner eat than be paid. " + (s.items.musket < 20 ? "It would leave us thinly armed." : "We should still have arms for most of our men."),
+        choices: ["Sell ten muskets and a barrel of powder for £14", "Trade them for a week's victuals", "Keep the arms"] };
+    },
+    answer(s, i) {
+      if (i === 2) { log(s, "I told him we might meet his rover ourselves, and kept our muskets. He could not say it was unreasonable.", "event"); return; }
+      s.items.musket = Math.max(0, s.items.musket - 10); s.items.powder = Math.max(0, s.items.powder - 1);
+      const p = E.people(s);
+      if (i === 0) { const b = bargain(true), got = Math.round(14 * b.k); s.cash += got; log(s, "Ten muskets and a barrel of powder went across, and £" + got + " came back." + b.note + " We are the weaker by them if we meet with an enemy.", "event"); }
+      else { const b = bargain(); s.stores.biscuit += p * 4 * b.k; s.stores.meat += p * 3 * b.k; log(s, "Ten muskets and a barrel of powder went across, and his boat brought bread and stockfish back." + b.note + " We are the weaker by them if we meet with an enemy.", b.k === 1 ? "good" : "event"); }
+    } });
+
+  opt({ id: "tobaccoShip", when: (s, c) => (s.day > 12 && ["virginia", "bermuda", "caribbean", "trades", "newengland", "horse"].includes(c.region) && s.stores.beer > c.people * 8 ? 0.02 : 0),
+    ask(s, c) {
+      const price = Math.max(3, Math.ceil(c.people / 10));
+      return { title: "A tobacco ship", art: "sail", data: { price },
+        text: "A London ship homeward bound from Virginia has backed her topsail to speak us. She is deep with tobacco in the leaf and has been six weeks on water alone: her master says his men would mutiny for a cask of beer. He offers £" + price + " for three days of ours, or a hundredweight of his cargo, which would sweeten a good many tempers between our decks.",
+        choices: ["Sell her beer for £" + price, "Take tobacco for the beer", "Keep the beer"] };
+    },
+    answer(s, i, d) {
+      if (i === 2) { log(s, "Our beer stayed in our own hold. The Virginia men gave us a groan instead of a cheer as we parted.", "event"); return; }
+      s.stores.beer = Math.max(0, s.stores.beer - E.people(s) * 3);
+      if (i === 0) { const b = bargain(true), got = Math.round(d.price * b.k); s.cash += got; log(s, "Three days of our beer went across to the Virginia ship and £" + got + " came back." + b.note, "event"); }
+      else { const b = bargain(); addMorale(s, b.k === 1 ? 7 : b.k >= 0.4 ? 3 : -2); log(s, "Three days of our beer went across to the Virginia ship. " + (b.k === 1 ? "A hundredweight of good leaf came back and was shared out by messes. I have not seen so many contented faces since England." : b.k >= 0.4 ? "The tobacco that came back was half the weight agreed, and went round thinly." : "The tobacco that came back had been wetted with salt water and was mouldy to the heart of the roll. The people feel they were made fools of, and so do I."), b.k === 1 ? "good" : "event"); }
+    } });
+
+  opt({ id: "sickShip", when: (s, c) => (s.day > 10 && offCoast(c) && s.items.chest > 0 ? 0.015 : 0),
+    ask(s) {
+      const surgeon = E.hasSkill(s, "surgeon");
+      return { title: "A ship with sickness aboard", art: "sickness", data: { surgeon },
+        text: "A ship has closed us flying a wheft for a surgeon. She has neither surgeon nor physic, her master shouts, and a third of her people are down with a burning fever. He will pay £10 for medicines" + (surgeon ? ", and more if our surgeon will come across and see his sick." : ".") + " " + (s.items.chest > 1 ? "We carry a second chest." : "We carry one chest and may need it ourselves.") + " The wind is setting from her to us, and the smell with it.",
+        choices: ["Sell her medicines for £10", surgeon ? "Send the surgeon across for a fee" : "Send medicines across as a gift", "Keep clear of a sick ship"] };
+    },
+    answer(s, i, d) {
+      if (i === 2) { addMorale(s, godly(s) ? -4 : -1); log(s, "I would have no boat pass between us and a fever ship. We made sail, and they watched us go.", "event"); return; }
+      if (i === 1 && d.surgeon) {
+        const fee = ri(6, 12); s.cash += fee; addMorale(s, 2);
+        if (chance(0.3)) { hurtRandom(s, ri(1, 3), true, "fever"); if (!s.fever.active) { s.fever.active = true; s.fever.days = 0; s.fever.quiet = 0; } log(s, "The surgeon was four hours aboard her and came back with £" + fee + " and a grave face. Within the week two of his boat's crew had the same fever.", "bad"); }
+        else log(s, "The surgeon was four hours aboard her, bled a dozen and left them a regimen. He came back with £" + fee + " and washed in vinegar before he would speak to anyone.", "good");
+        return;
+      }
+      s.items.chest = Math.max(0, s.items.chest - 1);
+      if (i === 0) { const b = bargain(true), got = Math.round(10 * b.k); s.cash += got; log(s, "A chest of medicines went across on a line, and £" + got + " came back the same way." + b.note + (s.items.chest === 0 ? " We have no physic left of our own." : ""), "event"); }
+      else { s.flags.charity = 1; addMorale(s, godly(s) ? 5 : 3); log(s, "A chest of medicines went across on a line as a gift. Their master could find nothing to say, and took off his hat." + (s.items.chest === 0 ? " We have no physic left of our own." : ""), "good"); }
+    } });
+
+  opt({ id: "venture", when: (s, c) => (s.day > 6 && offCoast(c) && s.cash >= 15 && E.holdNow(s) + 2 <= E.ship(s).hold ? 0.015 : 0),
+    ask(s, c) {
+      const what = pick(["Flemish linen", "Spanish iron in bars", "hatchets and knives", "copper kettles", "Biscay salt"]), cost = Math.max(3, Math.ceil(c.people / 7));
+      return { title: "Goods going cheap", art: "sail", data: { what, cost },
+        text: "A trader has hailed us in some distress. She has sprung a leak she cannot come at with her hold full, and her master must lighten her or lose her. He offers two tons of " + what + " for £15, which is less than half what it would fetch in any plantation, and he will sell victuals out of his bread room as well to be rid of the weight. Goods bought here are a venture: they pay only if they are landed.",
+        choices: ["Buy the " + what + " as a venture (£15)", "Buy his spare victuals instead (£" + cost + ")", "Leave him to his pumps"] };
+    },
+    answer(s, i, d) {
+      if (i === 2) { log(s, "We left him pumping. I am a planter and not a merchant, or so I told myself.", "event"); return; }
+      const cost = i === 0 ? 15 : d.cost;
+      if (s.cash < cost) { log(s, "There is not £" + cost + " in the chest.", "event"); return; }
+      s.cash -= cost;
+      const b = bargain(), p = E.people(s);
+      if (i === 0) { const fee = Math.round(40 * b.k); s.cargo.push({ what: d.what, tons: 2, fee, intact: true }); log(s, "Two tons of " + d.what + " were swayed across and struck down into our hold." + (b.k === 1 ? " Landed safe, it should be worth £40 or better." : b.note + " What we have may fetch £" + fee + " if it is landed."), b.k === 1 ? "good" : "event"); }
+      else { s.stores.biscuit += p * 3 * b.k; s.stores.meat += p * 2 * b.k; log(s, "For £" + cost + " he sent across bread and meat out of his own stores, glad to see the back of the weight." + b.note, b.k === 1 ? "good" : "event"); }
+    } });
+
+  opt({ id: "pilot", when: (s, c) => (!s.flags.approach && c.left < 320 && c.left > 70 && ["newengland", "virginia", "banks", "bermuda", "caribbean"].includes(c.region) ? 0.12 : 0),
+    ask(s) {
+      const dest = byId(D.DESTS, s.dest);
+      return { title: "A boat that knows the coast", art: "sail",
+        text: "A fishing shallop with four men in her has run alongside. They have worked this coast three summers, they say, and know every ledge between here and " + dest.short + ". For £8 one of them will come aboard and take us in. For £2 they will give our master the marks and bearings and go back to their fishing. " + (s.navErr > 50 ? "Our master owns that his reckoning is none of the best." : "Our master thinks he knows where he is.") + " There is no way to prove what they know until we are among the rocks.",
+        choices: ["Take one of them aboard as pilot (£8)", "Buy the marks and bearings (£2)", "Trust the master's own reckoning"] };
+    },
+    answer(s, i) {
+      if (i === 2) { log(s, "We thanked the fishermen and kept our own counsel. The master was pleased, I think, not to have a stranger at his elbow.", "event"); return; }
+      const cost = i === 0 ? 8 : 2;
+      if (s.cash < cost) { log(s, "They would not come aboard for a promise, and there is not £" + cost + " in the chest.", "event"); return; }
+      s.cash -= cost;
+      const b = bargain();
+      if (i === 0) {
+        if (b.k === 1) { s.navOff = 0; s.navErr = 5; addMorale(s, 3); log(s, "The fisherman came over the side with his bundle, looked at the master's chart, and laughed. He has put us right by a good many leagues and says he will have us at anchor inside the week.", "good"); }
+        else { s.navErr += 25; s.navOff += (rf() - 0.5) * 60; log(s, "The fisherman came aboard as pilot and for two days was very sure of himself. On the third he owned that he had never been south of the cape in his life. We are the poorer by £8 and no surer of our place.", "bad"); }
+      } else if (b.k === 1) { s.navOff *= 0.4; s.navErr = s.navErr * 0.5 + 5; log(s, "For £2 they gave the master a page of marks and soundings, and a bearing that agrees with his own reckoning better than he had hoped.", "good"); }
+      else { s.navErr += 15; log(s, "For £2 they gave the master a page of marks and bearings. Half of them contradict the other half, and he trusts his own figures the less for having read them.", "event"); }
+    } });
+
+  opt({ id: "hogShip", when: (s, c) => (s.day > 12 && offCoast(c) && c.left > 300 ? 0.012 + (hungry(s) ? 0.02 : 0) : 0),
+    ask: () => ({ title: "Hogs for sale", art: "sail",
+      text: "A small ship out of the islands has ranged up under our quarter with a great squealing from her waist. She took on hogs and fowls to sell at the fishery and they are eating her out of her own stores. Her master will let three hogs go for £4 with their fodder, or a coop of hens for £1, and asks us to be quick about it before the wind takes his customers away.",
+      choices: ["Buy three hogs and their fodder (£4)", "Buy a coop of hens (£1)", "Buy nothing"] }),
+    answer(s, i) {
+      if (i === 2) { log(s, "We bought none of his beasts. The squealing could be heard for an hour after she dropped astern.", "event"); return; }
+      const cost = i === 0 ? 4 : 1;
+      if (s.cash < cost) { log(s, "There is not £" + cost + " left in the chest, even for a hen.", "event"); return; }
+      s.cash -= cost;
+      const b = bargain();
+      if (i === 0) { const n = b.k === 1 ? 3 : b.k >= 0.4 ? 2 : 1; s.animals.pig += n; s.items.fodder += n * 15; addMorale(s, 2); log(s, numWord(n) + (n === 1 ? " hog was" : " hogs were") + " slung aboard in a net, protesting, and penned on the forecastle." + (n === 3 ? " There will be fresh pork these three weeks." : n === 2 ? " The third went into the sea between the two ships and was not seen again." : " The sling parted twice, and two fine hogs are swimming for the Azores."), n === 3 ? "good" : "event"); }
+      else if (b.k === 1) { s.animals.hens++; s.items.fodder += 9; log(s, "A coop of hens came across in the boat. The children have named every one of them.", "good"); }
+      else log(s, "A coop of hens came across in the boat. They proved to be the oldest fowls in Christendom, and two were dead in the coop. The rest went into the pot the same night.", "event");
     } });
 
   // ================= optional detours =================

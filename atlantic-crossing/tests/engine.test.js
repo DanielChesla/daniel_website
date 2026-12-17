@@ -244,6 +244,7 @@ test("at a stop you can buy, rest, repair and land the sick", () => {
   assert.equal(E.stopRepair(s), "");
   assert.ok(s.ship.hull >= 95 && s.ship.leak < 1);
   const g = s.groups.find((x) => x.kind === "group");
+  Object.keys(g.sick).forEach((k) => { g.sick[k] = 0; });
   g.sick.flux = 3;
   const n = g.n;
   assert.ok(E.stopLandSick(s) >= 3);
@@ -342,7 +343,8 @@ test("a voyage plays the same way twice from the same numbers, and ends", () => 
   assert.ok(a.day > 30 && a.day < 400);
 });
 
-test("most well-found spring voyages arrive with most of their people", () => {
+// These voyages take the first choice every time and never fish or shorten the allowance, so they fare worse than a careful player.
+test("most well-found spring voyages arrive, and it is a hard crossing", () => {
   let arrived = 0, share = 0;
   const N = 60;
   for (let seed = 1; seed <= N; seed++) {
@@ -351,7 +353,7 @@ test("most well-found spring voyages arrive with most of their people", () => {
   }
   assert.ok(arrived >= N * 0.85, arrived + " of " + N + " arrived");
   const mean = share / arrived;
-  assert.ok(mean > 0.7 && mean < 0.97, "mean share landed alive " + mean.toFixed(3));
+  assert.ok(mean > 0.5 && mean < 0.8, "mean share landed alive " + mean.toFixed(3));
 });
 
 test("the score counts survivors first, multiplies for difficulty and doubles unpaid debt", () => {
@@ -469,7 +471,7 @@ test("quick start gives a random fitting-out that is always ready to sail", () =
   assert.equal(Object.keys(seen.route).length, 2);
   assert.equal(Object.keys(seen.ship).length, 3);
   assert.ok(arrived >= 68, arrived + " of 80 quick starts arrived");
-  assert.ok(share / arrived > 0.7, "mean share landed alive " + (share / arrived).toFixed(3));
+  assert.ok(share / arrived > 0.5 && share / arrived < 0.8, "mean share landed alive " + (share / arrived).toFixed(3));
 });
 
 test("there are a great many decisions, and the lesser ones never come two days running", () => {
@@ -597,7 +599,7 @@ test("victuals can be had from other ships for spares, for silver or for the fre
   assert.match(s.pending.choices[0], /^Trade a bolt of sailcloth/);
   E.resolve(s, 0);
   assert.equal(s.items.sailcloth, 1);
-  assert.ok(food(s) >= before + E.people(s) * 6, "a week's victuals for a bolt of canvas");
+  assert.ok(food(s) >= before + E.people(s) * 1.5, "victuals for a bolt of canvas: a week's worth when the bargain is kept");
 
   s = afloat(95);
   s.day = 12; s.items.sailcloth = 0; s.items.cordage = 0; s.items.timber = 0; s.items.powder = 0; s.cash = 100;
@@ -607,13 +609,18 @@ test("victuals can be had from other ships for spares, for silver or for the fre
   E.resolve(s, 0);
   assert.ok(s.cash < 100 && food(s) > before, "with no spares it costs silver");
 
-  s = afloat(95);
-  s.day = 12; s.cargo = [{ what: "casks of wine", tons: 5, fee: 60, intact: true }];
-  before = food(s);
-  assert.ok(E.ask(s, "freightForFood"));
-  E.resolve(s, 0);
-  assert.equal(s.cargo[0].intact, false, "the freight is gone, and will be counted against the reckoning");
-  assert.ok(food(s) >= before + E.people(s) * 12);
+  let full = 0;
+  for (let seed = 1; seed <= 40; seed++) {
+    s = afloat(seed);
+    s.day = 12; s.cargo = [{ what: "casks of wine", tons: 5, fee: 60, intact: true }];
+    before = food(s);
+    assert.ok(E.ask(s, "freightForFood"));
+    E.resolve(s, 0);
+    assert.equal(s.cargo[0].intact, false, "the freight is gone, and will be counted against the reckoning");
+    assert.ok(food(s) > before + E.people(s) * 3, "something always comes back");
+    if (food(s) >= before + E.people(s) * 12) full++;
+  }
+  assert.ok(full >= 26 && full <= 37, "about four in five bring the full fortnight, got " + full + " of 40");
   s.cargo = [];
   assert.equal(E.ask(s, "freightForFood"), false, "no freight, no bargain");
 });
@@ -661,4 +668,88 @@ test("a great fish can carry away a set of lines", () => {
   assert.equal(s.items.tackle, E.hasSkill(s, "blacksmith") ? 2 : 1);
   s.flags.lastFished = 2;
   assert.equal(ev.when(s, E.ctx(s)), 0, "only when the lines have been out");
+});
+
+// ---------- bargains with other ships ----------
+test("one bargain in five at sea goes wrong", () => {
+  let kept = 0, light = 0;
+  const N = 300;
+  for (let seed = 1; seed <= N; seed++) {
+    const s = afloat(seed);
+    s.day = 14; s.items.musket = 20; s.items.powder = 3;
+    const cash = s.cash;
+    assert.ok(E.ask(s, "armsBuyer"));
+    E.resolve(s, 0);
+    assert.equal(s.items.musket, 10);
+    assert.equal(s.items.powder, 2);
+    if (s.cash === cash + 14) kept++; else { light++; assert.ok(s.cash > cash && s.cash < cash + 14, "bad coin is worth something, and less"); assert.match(s.log.map((l) => l.t).join(" "), /clipped|pewter/); }
+  }
+  assert.ok(kept / N > 0.72 && kept / N < 0.88, "about four in five are kept, got " + kept + " of " + N);
+  assert.ok(light > 0);
+});
+
+test("water can be bought when the casks are low, and sold when they are not", () => {
+  const s = afloat(101);
+  s.day = 20; s.pos = { lat: 45, lon: -30 };
+  const buy = E.events.find((e) => e.id === "waterShip"), sell = E.events.find((e) => e.id === "thirstyShip");
+  s.stores.water = E.people(s) * 300; s.stores.beer = 0;
+  assert.equal(buy.when(s, E.ctx(s)), 0, "nobody sells water to a ship that has it");
+  assert.ok(sell.when(s, E.ctx(s)) > 0);
+  assert.ok(E.ask(s, "thirstyShip"));
+  const cash = s.cash, water = s.stores.water;
+  E.resolve(s, 0);
+  assert.ok(s.cash > cash && s.stores.water === water - E.people(s) * 4);
+  s.stores.water = E.people(s) * 3;
+  assert.ok(buy.when(s, E.ctx(s)) > 0);
+  assert.equal(sell.when(s, E.ctx(s)), 0);
+  assert.ok(E.ask(s, "waterShip"));
+  s.cash = 50;
+  E.resolve(s, 0);
+  assert.ok(s.cash < 50 && s.stores.water > E.people(s) * 3);
+});
+
+test("goods bought at sea as a venture count in the reckoning only if landed", () => {
+  const s = afloat(102);
+  s.day = 10; s.cash = 60; s.cargo = [];
+  assert.ok(E.ask(s, "venture"));
+  E.resolve(s, 0);
+  assert.equal(s.cash, 45);
+  assert.equal(s.cargo.length, 1);
+  assert.ok(s.cargo[0].fee > 0 && s.cargo[0].fee <= 40 && s.cargo[0].intact);
+  s.cash = 3;
+  assert.equal(E.events.find((e) => e.id === "venture").when(s, E.ctx(s)), 0, "not offered to an empty chest");
+});
+
+test("a pilot is offered only near the coast, and may or may not know it", () => {
+  const ev = E.events.find((e) => e.id === "pilot");
+  const s = afloat(103);
+  s.day = 10;
+  assert.equal(ev.when(s, E.ctx(s)), 0, "not in the Channel");
+  const out = new Set();
+  for (let seed = 1; seed <= 40; seed++) {
+    const v = afloat(seed);
+    v.day = 60; v.navOff = 80; v.navErr = 60; v.cash = 20;
+    assert.ok(E.ask(v, "pilot"));
+    E.resolve(v, 0);
+    assert.equal(v.cash, 12);
+    out.add(v.navErr <= 5 ? "true pilot" : "false pilot");
+  }
+  assert.deepEqual([...out].sort(), ["false pilot", "true pilot"]);
+});
+
+test("a floating chandler sells spares and lines, and a sick ship buys physic", () => {
+  let s = afloat(104);
+  s.day = 12; s.cash = 30; s.items.tackle = 0;
+  assert.ok(E.ask(s, "chandlerShip"));
+  E.resolve(s, 2);
+  assert.equal(s.cash, 26);
+  assert.ok(s.items.tackle >= 0 && s.items.tackle <= 2);
+  s = afloat(104);
+  s.day = 12; s.items.chest = 1;
+  const cash = s.cash;
+  assert.ok(E.ask(s, "sickShip"));
+  E.resolve(s, 0);
+  assert.equal(s.items.chest, 0);
+  assert.ok(s.cash > cash);
+  assert.match(s.log[s.log.length - 2].t + s.log[s.log.length - 1].t, /no physic left/);
 });

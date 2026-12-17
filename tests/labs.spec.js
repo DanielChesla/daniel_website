@@ -9,7 +9,7 @@ test.describe("Mentoring/Training Labs", () => {
       "nav-genai-experiment-link-1", "nav-weather-api-link-1", "nav-loan-calculator-link-1",
       "nav-401k-calculator-link-1", "nav-compound-interest-link-1", "nav-math-project-link-1",
       "nav-tictactoe-link-1", "nav-photos-link-1", "nav-playwright-tests-link-1",
-      "nav-20-questions-link-1",
+      "nav-20-questions-link-1", "nav-atlantic-crossing-link-1",
     ]) {
       await expect(page.getByTestId(id)).toBeVisible();
     }
@@ -98,6 +98,18 @@ test.describe("Mentoring/Training Labs", () => {
     test("loads with the gallery heading", async ({ page }) => {
       await page.goto("/photos.html");
       await expect(page.getByTestId("photos-h1-1")).toBeVisible();
+    });
+  });
+
+  test.describe("Atlantic Crossing", () => {
+    test("opens from the menu on its own page with the title screen", async ({ page }) => {
+      await page.goto("/");
+      await page.getByTestId("nav-mentoring-training-labs-link-1").click();
+      await page.getByTestId("nav-atlantic-crossing-link-1").click();
+      await expect(page).toHaveURL(/\/atlantic-crossing\/?$/);
+      await expect(page.getByTestId("ac-atlantic-crossing-h1-1")).toBeVisible();
+      await expect(page.getByTestId("ac-new-button-1")).toBeVisible();
+      await expect(page.getByTestId("ac-back-to-site-link-1")).toBeVisible();
     });
   });
 

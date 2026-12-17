@@ -6,6 +6,7 @@
     "dev": "npx serve .",
     "build": "echo 'Static site - no build required'",
     "test": "playwright test",
+    "test:unit": "node --test atlantic-crossing/tests/engine.test.js",
     "test:report": "playwright show-report"
   },
   "keywords": [],

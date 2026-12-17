@@ -4,7 +4,7 @@
   "use strict";
   const NODE = typeof module === "object" && module.exports;
   const E = NODE ? require("./engine.js") : root.AC.ENGINE;
-  const { D, rf, ri, pick, chance, clamp, binom, byId, numWord, lower, log, addMorale, damage, loseStore, kill, killRandom, hurtRandom, sickTotal, dist } = E._h;
+  const { D, rf, ri, pick, chance, clamp, binom, byId, numWord, lower, firstName, emptySick, log, addMorale, damage, loseStore, kill, killRandom, hurtRandom, sickTotal, dist } = E._h;
   const add = (ev) => E.events.push(ev);
   const unit = (s, id) => E.units(s).find((u) => u.id === id);
   const randomUnit = (s, crewWeight) => {
@@ -411,6 +411,74 @@
     answer(s, i) {
       if (i === 0) { s.stores.biscuit = Math.max(0, s.stores.biscuit - 250); s.stores.water = Math.max(0, s.stores.water - 250); addMorale(s, 5); s.flags.charity = 1; log(s, "Bread and two casks of water were sent across in the boat. Their master wept, and called down blessings on the ship as long as he could be heard.", "good"); }
       else { addMorale(s, E.hasType(s, "pilgrims") || E.hasSkill(s, "minister") ? -8 : -4); log(s, "The ship held her course and left them astern. Nobody on deck would look at anybody else.", "bad"); }
+    } });
+
+  // Castaways: a decision whose consequences come back some days later.
+  const nw = (n) => numWord(n).toLowerCase();
+  add({ id: "castaways", cd: 9999, when: (s, c) => (s.day > 8 && c.region !== "channel" && !s.flags.castaways ? 0.012 : 0),
+    ask(s) {
+      const n = ri(4, 9), full = E.passengers(s) + n > E.ship(s).berths;
+      return { title: "Castaways", art: "sail", data: { n },
+        text: "The lookout hails a boat: a ship's longboat under a rag of sail, with " + nw(n) + " men in her waving their shirts. They are seamen of a Bristol ship that foundered in a gale nine days since, and they have had no water for two. " + (full ? "There is not a berth to spare for them, and they would eat from stores laid in for others. " : "They would eat from stores laid in for others. ") + "The master says men in that state must be taken up or left, and it is for you to say.",
+        choices: ["Take them all aboard", "Give them water, bread and a compass course, and sail on", "Leave them"] };
+    },
+    answer(s, i, d) {
+      const n = (d && d.n) || 6;
+      if (i === 0) {
+        const full = E.passengers(s) + n > E.ship(s).berths;
+        const kind = chance(0.28) ? "fever" : !E.skilled(s, "surgeon") && chance(0.3) ? "surgeon" : full && chance(0.6) ? "crowd" : "hands";
+        s.flags.castaways = { day: s.day, choice: 0, kind, n };
+        addMorale(s, 6);
+        log(s, "The boat was brought alongside and " + nw(n) + " men were helped over the side, too weak to climb. They were given water by the spoonful, and the company cheered them aboard.", "good");
+        if (kind === "surgeon") {
+          const name = "Mr " + firstName(false) + " " + pick(D.NAMES.sur);
+          s.flags.castaways.name = name;
+          s.crew.n += n - 1; s.crew.start += n - 1; s.stats.embarked++;
+          s.groups.push({ id: "k-castaway", kind: "skilled", type: "surgeon", title: byId(D.TRADES, "surgeon").name, head: name, headAlive: true, n: 1, start: 1, sick: emptySick(), dead: 0, landed: 0, poxHad: 0, vuln: 0.95 });
+          log(s, "One of them, " + name + ", was the lost ship's surgeon. He asks for nothing but to be of use, and the sick are in his hands already.", "good");
+        } else {
+          s.crew.n += n; s.crew.start += n;
+          if (kind === "fever") { s.crew.sick.fever += Math.min(2, n); log(s, "Two of them were in a fever when they came aboard. They have been berthed forward, but the forecastle is a small place.", "bad"); }
+          else if (kind === "crowd") { addMorale(s, -3); log(s, "There is no berth for them. They sleep on deck in fair weather and among the passengers in foul, and both sides resent it.", "bad"); }
+          else log(s, "They are prime seamen, and as soon as they could stand they asked to be put in a watch.", "good");
+        }
+      } else if (i === 1) {
+        s.flags.castaways = { day: s.day, choice: 1, n };
+        s.stores.biscuit = Math.max(0, s.stores.biscuit - n * 12); s.stores.water = Math.max(0, s.stores.water - n * 12);
+        addMorale(s, E.hasType(s, "pilgrims") || E.hasSkill(s, "minister") ? -2 : 1);
+        log(s, "A breaker of water, a bag of bread and the master's spare compass were lowered into the boat, with a course for the nearest land. They took them and said nothing. The boat was in sight astern until dark.", "event");
+      } else {
+        s.flags.castaways = { day: s.day, choice: 2, n };
+        addMorale(s, E.hasType(s, "pilgrims") || E.hasSkill(s, "minister") ? -10 : -6);
+        log(s, "The ship held her course. The men in the boat stopped waving after a while and only watched. Nobody on deck would look at anybody else.", "bad");
+      }
+    } });
+  add({ id: "castawaysAfter", cd: 9999, when: (s) => (s.flags.castaways && !s.flags.castaways.done && s.day >= s.flags.castaways.day + 4 ? 1 : 0),
+    news(s) {
+      const f = s.flags.castaways || (s.flags.castaways = { day: s.day, choice: 2, n: 6 });
+      f.done = 1;
+      const since = "It is " + nw(Math.max(1, s.day - f.day)) + " days since ";
+      if (f.choice === 0 && f.kind === "surgeon") {
+        let cured = 0;
+        E.units(s).forEach((u) => ["fever", "flux", "hurt"].forEach((k) => { while (u.sick[k] > 0 && cured < 4) { u.sick[k]--; cured++; } }));
+        addMorale(s, 3);
+        log(s, since + "I chose to take the castaways aboard, and " + f.name + " has more than paid for their bread" + (cured ? ": " + nw(cured) + " of the sick are on their feet again under his care." : ": he has the sick berths clean and the sick hopeful.") + " It was a good day's work to bring that boat alongside.", "good");
+      } else if (f.choice === 0 && f.kind === "fever") {
+        const room = Math.max(0, s.crew.n - sickTotal(s.crew)), more = Math.min(room, ri(1, 3));
+        s.crew.sick.fever += more; addMorale(s, -3);
+        log(s, since + "I chose to take the castaways aboard. The fever that came over the side with them has taken hold in the forecastle" + (more ? ": " + nw(more) + " more of the seamen are down with it." : ".") + " I would not have left them, but this is the price of it.", "bad");
+      } else if (f.choice === 0 && f.kind === "crowd") {
+        addMorale(s, -4);
+        log(s, since + "I chose to take the castaways aboard, and there are more bodies than beds. There are quarrels over every dry corner, and the victuals go faster than I reckoned. I do not repent taking them up, but the company is paying for my charity.", "bad");
+      } else if (f.choice === 0) {
+        addMorale(s, 4);
+        log(s, since + "I chose to take the castaways aboard, and they have earned their bread. With " + nw(f.n) + " more hands the watches are easier and sail is handled smartly. The master says he has not had so good a crew since we left England.", "good");
+      } else if (f.choice === 1) {
+        log(s, since + "we gave the men in the boat bread and a course and left them. The people still talk of it, and whether what we gave was enough. Most think I did right; some will not say.", "event");
+      } else {
+        addMorale(s, -4);
+        log(s, since + "I chose to leave the men in the boat, and they are not forgotten. The seamen say it is ill luck to pass by a drowning man, and every mishap since has been laid to it.", "bad");
+      }
     } });
 
   // ================= optional detours =================

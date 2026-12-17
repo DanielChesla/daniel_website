@@ -489,6 +489,8 @@
     }
     return null;
   };
+  E.LEAN = [0.5, 1.2, 1.5, 2]; // short and barest allowance: how much likelier sickness is, then how much faster scurvy comes on
+  E.WASTE = 0.008; // the share of bread, peas and meat that spoils each day after the first fortnight
   E.reckoned = (s) => ({ lat: s.pos.lat, lon: s.pos.lon + s.navOff / (60 * Math.cos(s.pos.lat * RAD)) });
 
   const consume = (s, c, inPort) => {
@@ -497,7 +499,7 @@
     const need = people * rfac * (E.hasSkill(s, "cook") ? 0.9 : 1);
     let rem = need, kinds = 0;
     const take = (id, max) => { const t = Math.min(st[id], max, rem); if (t > 0.5) kinds++; st[id] -= t; rem -= t; return t; };
-    take("catch", rem);
+    const catchEaten = take("catch", rem);
     const freshEaten = take("fresh", need * 0.4);
     let avail = ["biscuit", "meat", "peas", "cheese"].filter((k) => st[k] > 0);
     const eaten = {};
@@ -525,8 +527,10 @@
     // scurvy
     let guarded = inPort || freshEaten >= need * 0.15;
     if (!guarded && st.lemon >= people * 0.5) { st.lemon -= Math.min(st.lemon, people); guarded = true; }
-    s.guarded = guarded;
-    s.scurvy = guarded ? Math.max(0, s.scurvy - (inPort ? 5 : 3)) : s.scurvy + 1;
+    const fishFed = !guarded && catchEaten >= need * 0.5; // a good dinner of fresh fish or meat answers too, more slowly than greens
+    s.guarded = guarded || fishFed;
+    s.scurvy = guarded ? Math.max(0, s.scurvy - (inPort ? 5 : 3)) : fishFed ? Math.max(0, s.scurvy - 1)
+      : s.scurvy + { full: 1, short: E.LEAN[2], starve: E.LEAN[3] }[s.rations]; // it comes on faster in ill-fed people
 
     // keeping
     const hot = s.wx.temp >= 1, coop = E.hasSkill(s, "cooper") ? 0.5 : 1, step = hot ? 1.5 : 1;
@@ -536,6 +540,12 @@
     if (s.age.cheese > 45) st.cheese *= 1 - 0.025 * coop;
     if (s.age.beer > 60) st.beer *= 1 - 0.012 * coop;
     if (s.ship.leak > 5) { st.biscuit *= 1 - 0.01 * coop; st.peas *= 1 - 0.006 * coop; }
+    // nothing keeps for ever: after a fortnight the bread softens, the peas sprout and the pickle weakens
+    if (!inPort && s.day > 14) {
+      const waste = E.WASTE * coop * (hot ? 1.5 : 1);
+      st.biscuit *= 1 - waste; st.peas *= 1 - waste; st.meat *= 1 - waste * 0.75;
+      if (s.day === 15) log(s, "A fortnight out. The steward reminds me that from here on the stores will waste as well as be eaten: bread softens, peas sprout and pickle weakens. He will not answer for more than three parts in four of what was stowed. The rest must come out of the sea, or out of other ships.", "event");
+    }
     ["catch", "fresh", "cheese", "beer", "biscuit", "meat", "peas", "water"].forEach((k) => { if (st[k] < 1) st[k] = 0; });
 
     // rain refills the casks
@@ -562,7 +572,7 @@
   };
 
   const frailty = (s, c) => {
-    let f = 1 + { full: 0, short: 0.25, starve: 0.8 }[s.rations];
+    let f = 1 + { full: 0, short: E.LEAN[0], starve: E.LEAN[1] }[s.rations];
     f += 0.15 * Math.min(s.hunger, 10);
     f += s.kinds <= 1 ? 0.25 : s.kinds === 2 ? 0.1 : 0;
     if (c.crowd > 1) f += (c.crowd - 1) * 1.2;
@@ -774,7 +784,8 @@
     if (s.ship.leak >= 3 || s.ship.hull < 50) next = "The ship herself is my first care: she is making water, and I will carry easy sail until she is tighter.";
     else if (s.ship.rig < 50) next = "Her rigging is in a poor way. I will not press her until it has been knotted and spliced.";
     else if (least < go && s.rations === "full") next = "I must shorten the allowance soon, or we shall be chewing leather before we see land.";
-    else if (least < go) next = "Even so the stores will not see us in. The lines must go out whenever the weather allows, and every drop of rain be caught.";
+    else if (least < go) next = pick(["Even so the stores will not see us in. The lines must go out whenever the weather allows, and every drop of rain be caught.", "Even so the stores will not see us in. We must fish every quiet day, and the first honest sail we meet shall be asked what victuals she will sell or trade."]);
+    else if (E.fishRun(s) && s.items.tackle > 0 && s.wx.str <= 2) next = "There are fish all about the ship. The lines should go over the side today, while they last.";
     else if (s.rations !== "full" && least > go * 1.4) next = "The stores would bear the full allowance again, and the people would be the better for it.";
     else if (s.scurvy > 25 && s.stores.lemon <= 0 && s.stores.fresh <= 0) next = "The scurvy is showing itself: sore gums, and old wounds opening. Nothing answers it but fresh food, so we must fish, or find an island.";
     else if (sickN > ppl * 0.15) next = "So many are sick that I think of little else. They must be kept dry and apart, and fed the best we have.";
@@ -1004,14 +1015,18 @@
   E.canFish = (s) => !E.fishWhy(s);
   E.fishYield = (s, hooks) => {
     const c = E.ctx(s);
-    let pd = hooks * c.reg.rich * (1 + 0.25 * (s.items.tackle - 1)) * 0.55;
+    let pd = hooks * c.reg.rich * (1 + 0.25 * (s.items.tackle - 1)) * 0.75;
     if (E.hasSkill(s, "fisherman")) pd *= 1.4;
     if (E.hasType(s, "fisherfolk")) pd *= 1.2;
+    if (E.fishRun(s)) pd *= 4; // a shoal about the ship
     return Math.round(pd);
   };
+  E.fishRun = (s) => (s.flags.run || 0) >= s.day;
+  // Are the stores likely to give out before the land? Many events turn on it.
+  E.shortOfFood = (s) => E.foodDays(s) < E.daysToGo(s) * 1.1 && E.daysToGo(s) > 3;
   E.applyCatch = (s, hooks) => {
     if (!E.canFish(s)) return 0;
-    s.fished = true;
+    s.fished = true; s.flags.lastFished = s.day;
     if (hooks < 0) hooks = ri(2, 4); // the hands fish without you
     const pd = E.fishYield(s, hooks);
     s.stores.catch += pd; s.stats.fish += pd;

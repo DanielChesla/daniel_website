@@ -93,7 +93,8 @@
       <ul><li>Each day's entry in the log is shown as it is written, with your own note on the company's temper, the stores and what to do next. Decisions are entered with what you chose and what came of it; some come back days later. <kbd>Space</kbd> puts it away and sails the next day; <kbd>Esc</kbd> puts it away and keeps the deck, so you can change sail or allowance first. Number keys choose; <kbd>Enter</kbd> takes the marked choice.</li>
       <li><strong>Sail:</strong> easy sail is slow and safe; pressing on is fast and breaks things in heavy weather.</li>
       <li><strong>Allowance:</strong> cutting it stretches the stores and costs health and temper.</li>
-      <li><strong>Fishing:</strong> with lines aboard you may fish once a day, in anything up to a fresh breeze. When you cannot, the reason is shown beside the button. Press <kbd>Space</kbd> or click as a fish takes the hook.</li>
+      <li><strong>Fishing:</strong> with lines aboard you may fish once a day, in anything up to a fresh breeze. When you cannot, the reason is shown beside the button. Press <kbd>Space</kbd> or click as a fish takes the hook. When the log speaks of a shoal about the ship, the lines bring in four times as much for a day or two. A full dinner of fresh fish or meat holds the scurvy off, where salt provisions bring it on. Fresh fish will not keep; a great catch can be salted down when the chance is offered.</li>
+      <li><strong>Trading at sea:</strong> stores are lost to rot, rats and dishonest chandlers, so do not count on what you bought lasting the voyage. Other ships will sell or trade victuals, some for silver and some for spare sailcloth, rope, timber or powder. Silver in the chest and spares in the hold can be eaten, in that sense; paying freight can too, at a cost to the reckoning.</li>
       <li><strong>The chart</strong> shows where the master <em>reckons</em> you are. Nobody in 1620 can measure longitude, so the dotted ring grows until land or another ship corrects it.</li>
       <li>You may <strong>put back for England</strong> once, in the first part of the voyage.</li>
       <li>The game saves itself each day. There is one voyage at a time, and no taking back a decision.</li></ul>`,
@@ -279,7 +280,7 @@
       <div class="controls">
         ${seg("Sail", [["easy", "Easy", "Slow and safe"], ["full", "Full", "The ordinary press of sail"], ["press", "Press on", "Fast; breaks things in heavy weather"]], s.sail, "setsail")}
         ${seg("Allowance", [["full", "Full", "Everyone eats and drinks their fill"], ["short", "Short", "Two-thirds: stretches the stores, costs health and temper"], ["starve", "Bare", "Enough to keep life in"]], s.rations, "rations")}
-        ${btn("Fish", "fish", null, { off: !E.canFish(s), title: "Once a day, in anything up to a fresh breeze", id: "fish" })}${E.canFish(s) ? "" : `<span class="fine fishwhy" data-testid="ac-fish-why-span-1">${E.fishWhy(s)}</span>`}
+        ${btn("Fish", "fish", null, { off: !E.canFish(s), title: "Once a day, in anything up to a fresh breeze", id: "fish" })}${E.canFish(s) ? (E.fishRun(s) ? `<span class="fine fishwhy" data-testid="ac-fish-run-span-1">A shoal is about the ship: the lines will fill today.</span>` : "") : `<span class="fine fishwhy" data-testid="ac-fish-why-span-1">${E.fishWhy(s)}</span>`}
         ${E.canTurnBack(s) ? btn("Put back for England", "askback", null, { id: "turn-back" }) : ""}
       </div>
       <div class="lower">

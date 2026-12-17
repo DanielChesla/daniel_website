@@ -159,6 +159,7 @@ kbd { font: 600 .78em var(--body); border: 1px solid var(--sepia); border-radius
 .modal .art { width: 250px; float: right; margin: 0 0 10px 18px; }
 .modal h2 { font-size: 38px; }
 .modal h2.entryhead { font-size: 30px; }
+.fishwhy { font-style: italic; color: var(--sepia); }
 .entries { min-height: 96px; }
 .entries p { margin: 0 0 10px; font-size: 21px; }
 .entries p.k-day { color: var(--sepia); }
